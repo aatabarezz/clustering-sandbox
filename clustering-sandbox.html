@@ -1,0 +1,3321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cluster Lab — Interactive Clustering Sandbox</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.plot.ly/plotly-2.26.0.min.js"></script>
+<style>
+:root {
+  --bg: #060a14;
+  --sidebar-bg: #090e1c;
+  --panel-bg: #0d1525;
+  --panel-hover: #111c30;
+  --border: rgba(34, 211, 238, 0.1);
+  --border-bright: rgba(34, 211, 238, 0.28);
+  --accent: #22d3ee;
+  --accent-dim: rgba(34, 211, 238, 0.12);
+  --accent-glow: rgba(34, 211, 238, 0.35);
+  --amber: #f59e0b;
+  --violet: #a78bfa;
+  --emerald: #34d399;
+  --rose: #fb7185;
+  --text: #dde4f0;
+  --text-muted: #6878a0;
+  --text-dim: #3d4a6a;
+  --font-ui: 'Syne', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --radius: 7px;
+  --sidebar-w: 272px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body { height: 100%; overflow: hidden; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(34,211,238,0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34,211,238,0.025) 1px, transparent 1px);
+  background-size: 44px 44px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app {
+  display: flex;
+  height: 100vh;
+  position: relative;
+  z-index: 1;
+}
+
+/* ===== SIDEBAR ===== */
+.sidebar {
+  width: var(--sidebar-w);
+  flex-shrink: 0;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar-header {
+  padding: 18px 16px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.brand-name {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--accent);
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.brand-tag {
+  font-size: 9px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: var(--accent-dim);
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+}
+
+.sidebar-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.sidebar-body::-webkit-scrollbar { width: 3px; }
+.sidebar-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* Section blocks */
+.ctrl-section {
+  margin-bottom: 14px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.ctrl-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  cursor: pointer;
+  background: rgba(255,255,255,0.015);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+  transition: background 0.15s;
+}
+
+.ctrl-section-head:hover { background: rgba(255,255,255,0.03); }
+
+.ctrl-section-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-family: var(--font-mono);
+}
+
+.ctrl-section-title.kmeans  { color: var(--accent); }
+.ctrl-section-title.dbscan  { color: var(--amber); }
+.ctrl-section-title.hier    { color: var(--violet); }
+.ctrl-section-title.ms      { color: var(--emerald); }
+.ctrl-section-title.data    { color: var(--text); }
+.ctrl-section-title.global  { color: var(--text); }
+
+.collapse-icon {
+  color: var(--text-dim);
+  font-size: 10px;
+  transition: transform 0.2s;
+}
+.ctrl-section.collapsed .collapse-icon { transform: rotate(-90deg); }
+.ctrl-section.collapsed .ctrl-section-body { display: none; }
+
+.ctrl-section-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; }
+
+.ctrl-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ctrl-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.ctrl-val {
+  color: var(--text);
+  font-weight: 600;
+  font-size: 11px;
+}
+
+input[type=range] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 3px;
+  background: rgba(34,211,238,0.12);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px;
+  height: 13px;
+  background: var(--accent);
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 8px var(--accent-glow);
+  transition: box-shadow 0.15s;
+}
+input[type=range]::-webkit-slider-thumb:hover {
+  box-shadow: 0 0 14px var(--accent-glow);
+}
+input[type=range].amber::-webkit-slider-thumb { background: var(--amber); box-shadow: 0 0 8px rgba(245,158,11,0.4); }
+input[type=range].violet::-webkit-slider-thumb { background: var(--violet); box-shadow: 0 0 8px rgba(167,139,250,0.4); }
+input[type=range].emerald::-webkit-slider-thumb { background: var(--emerald); box-shadow: 0 0 8px rgba(52,211,153,0.4); }
+
+select {
+  background: rgba(255,255,255,0.04);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 6px 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  width: 100%;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s;
+}
+select:focus { border-color: var(--accent); }
+select option { background: #111827; }
+
+.btn {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 5px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: all 0.15s ease;
+  letter-spacing: 0.03em;
+}
+
+.btn-primary {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border: 1px solid rgba(34,211,238,0.25);
+}
+.btn-primary:hover { background: rgba(34,211,238,0.2); border-color: var(--accent); }
+
+.btn-amber {
+  background: rgba(245,158,11,0.1);
+  color: var(--amber);
+  border: 1px solid rgba(245,158,11,0.2);
+}
+.btn-amber:hover { background: rgba(245,158,11,0.18); border-color: var(--amber); }
+
+.btn-violet {
+  background: rgba(167,139,250,0.1);
+  color: var(--violet);
+  border: 1px solid rgba(167,139,250,0.2);
+}
+.btn-violet:hover { background: rgba(167,139,250,0.18); border-color: var(--violet); }
+
+.btn-emerald {
+  background: rgba(52,211,153,0.1);
+  color: var(--emerald);
+  border: 1px solid rgba(52,211,153,0.2);
+}
+.btn-emerald:hover { background: rgba(52,211,153,0.18); border-color: var(--emerald); }
+
+.btn-secondary {
+  background: rgba(167,139,250,0.08);
+  color: var(--violet);
+  border: 1px solid rgba(167,139,250,0.2);
+  font-size: 11px;
+}
+.btn-secondary:hover { background: rgba(167,139,250,0.16); border-color: var(--violet); }
+.btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+#auto-k-result {
+  background: rgba(167,139,250,0.06);
+  border: 1px solid rgba(167,139,250,0.2);
+  border-radius: 5px;
+  padding: 8px 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.6;
+}
+#auto-k-result .ak-title {
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 5px;
+}
+#auto-k-result .ak-winner {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--violet);
+  margin-bottom: 4px;
+}
+#auto-k-result .ak-scores {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#auto-k-result .ak-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+}
+#auto-k-result .ak-row.best { color: var(--text); }
+#auto-k-result .ak-bar-wrap {
+  flex: 1;
+  height: 4px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 2px;
+  overflow: hidden;
+}
+#auto-k-result .ak-bar {
+  height: 100%;
+  border-radius: 2px;
+  background: rgba(167,139,250,0.5);
+  transition: width 0.4s ease;
+}
+#auto-k-result .ak-row.best .ak-bar { background: var(--violet); }
+
+/* Hierarchical auto-k panel — same layout, violet accent */
+#auto-hk-result {
+  margin-top: 8px;
+  padding: 8px;
+  background: rgba(167,139,250,0.05);
+  border: 1px solid rgba(167,139,250,0.15);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.6;
+}
+#auto-hk-result .ak-title { font-size:9px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:5px; }
+#auto-hk-result .ak-winner { font-size:13px; font-weight:700; color:var(--violet); margin-bottom:4px; }
+#auto-hk-result .ak-scores { display:flex; flex-direction:column; gap:2px; }
+#auto-hk-result .ak-row { display:flex; align-items:center; gap:4px; color:var(--text-muted); }
+#auto-hk-result .ak-row.best { color:var(--text); }
+#auto-hk-result .ak-bar-wrap { flex:1; height:4px; background:rgba(255,255,255,0.06); border-radius:2px; overflow:hidden; }
+#auto-hk-result .ak-bar { height:100%; border-radius:2px; background:rgba(167,139,250,0.5); transition:width 0.4s ease; }
+#auto-hk-result .ak-row.best .ak-bar { background:var(--violet); }
+
+/* DBSCAN auto panel — amber accent */
+#auto-db-result {
+  margin-top:8px; padding:8px;
+  background:rgba(245,158,11,0.05); border:1px solid rgba(245,158,11,0.15);
+  border-radius:6px; font-family:var(--font-mono); font-size:10px; line-height:1.6;
+}
+#auto-db-result .ak-title { font-size:9px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:5px; }
+#auto-db-result .ak-winner { font-size:12px; font-weight:700; color:var(--amber); margin-bottom:4px; }
+#auto-db-result .ak-scores { display:flex; flex-direction:column; gap:2px; }
+#auto-db-result .ak-row { display:flex; align-items:center; gap:4px; color:var(--text-muted); }
+#auto-db-result .ak-row.best { color:var(--text); }
+#auto-db-result .ak-bar-wrap { flex:1; height:4px; background:rgba(255,255,255,0.06); border-radius:2px; overflow:hidden; }
+#auto-db-result .ak-bar { height:100%; border-radius:2px; background:rgba(245,158,11,0.4); transition:width 0.4s ease; }
+#auto-db-result .ak-row.best .ak-bar { background:var(--amber); }
+
+/* HDBSCAN auto panel — orange accent */
+#auto-hdb-result {
+  margin-top:8px; padding:8px;
+  background:rgba(249,115,22,0.05); border:1px solid rgba(249,115,22,0.15);
+  border-radius:6px; font-family:var(--font-mono); font-size:10px; line-height:1.6;
+}
+#auto-hdb-result .ak-title { font-size:9px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:5px; }
+#auto-hdb-result .ak-winner { font-size:12px; font-weight:700; color:#f97316; margin-bottom:4px; }
+#auto-hdb-result .ak-scores { display:flex; flex-direction:column; gap:2px; }
+#auto-hdb-result .ak-row { display:flex; align-items:center; gap:4px; color:var(--text-muted); }
+#auto-hdb-result .ak-row.best { color:var(--text); }
+#auto-hdb-result .ak-bar-wrap { flex:1; height:4px; background:rgba(255,255,255,0.06); border-radius:2px; overflow:hidden; }
+#auto-hdb-result .ak-bar { height:100%; border-radius:2px; background:rgba(249,115,22,0.4); transition:width 0.4s ease; }
+#auto-hdb-result .ak-row.best .ak-bar { background:#f97316; }
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+.btn-ghost:hover { border-color: var(--border-bright); color: var(--text); }
+
+.btn-runall {
+  background: linear-gradient(135deg, var(--accent) 0%, var(--violet) 100%);
+  color: #040810;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: none;
+  box-shadow: 0 4px 20px rgba(34,211,238,0.2);
+}
+.btn-runall:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 28px rgba(34,211,238,0.35);
+}
+.btn-runall:active { transform: translateY(0); }
+
+.btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+.sidebar-footer {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.info-box {
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  line-height: 1.6;
+  min-height: 52px;
+}
+
+.info-box strong { color: var(--accent); font-size: 10px; }
+
+/* ===== MAIN CONTENT ===== */
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.tab-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 14px;
+  height: 44px;
+  flex-shrink: 0;
+  background: var(--sidebar-bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.tab-btn {
+  padding: 6px 14px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.15s;
+  letter-spacing: 0.04em;
+}
+.tab-btn:hover { color: var(--text); background: var(--accent-dim); }
+.tab-btn.active { color: var(--accent); background: var(--accent-dim); border: 1px solid rgba(34,211,238,0.2); }
+
+.tab-nav-right {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.icon-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  border-radius: 5px;
+  padding: 5px 9px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.icon-btn:hover { border-color: var(--border-bright); color: var(--text); }
+
+.tab-panels {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+.tab-panel {
+  position: absolute;
+  inset: 0;
+  display: none;
+  padding: 10px;
+  overflow: auto;
+}
+.tab-panel.active { display: block; }
+
+/* Overview grid */
+.plots-grid-6 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 8px;
+  height: 100%;
+}
+
+.plots-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 8px;
+  height: 100%;
+}
+
+.plot-card {
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  position: relative;
+  transition: border-color 0.2s;
+  min-height: 0;
+}
+.plot-card:hover { border-color: rgba(34,211,238,0.2); }
+
+.plot-card-label {
+  position: absolute;
+  top: 6px;
+  left: 10px;
+  font-size: 9px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  z-index: 10;
+  pointer-events: none;
+  padding: 2px 7px;
+  border-radius: 3px;
+}
+.label-kmeans { color: var(--accent); background: rgba(34,211,238,0.08); }
+.label-dbscan { color: var(--amber); background: rgba(245,158,11,0.08); }
+.label-hier { color: var(--violet); background: rgba(167,139,250,0.08); }
+.label-ms { color: var(--emerald); background: rgba(52,211,153,0.08); }
+.label-hdbscan { color: #f97316; background: rgba(249,115,22,0.08); }
+.label-elbow { color: #94a3b8; background: rgba(148,163,184,0.08); }
+.label-table { color: #94a3b8; background: rgba(148,163,184,0.08); }
+
+.plot-loading {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6,10,20,0.7);
+  z-index: 20;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.plot-loading.show { display: flex; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner {
+  width: 18px; height: 18px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin-right: 8px;
+}
+
+/* Tab: gap stat & single plot */
+#tab-gap.active { display: flex; flex-direction: column; gap: 8px; }
+#tab-metrics.active { display: flex; flex-direction: column; gap: 8px; }
+.gap-plot-wrap { flex: 1; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius); min-height: 0; }
+
+/* ===== RUN HISTORY ===== */
+#tab-history.active { display: flex; flex-direction: column; }
+.rh-wrap { display:flex; flex-direction:column; height:100%; gap:0; }
+.rh-toolbar { display:flex; align-items:center; justify-content:space-between; padding:10px 14px 8px; flex-shrink:0; border-bottom:1px solid var(--border); }
+.rh-title { font-family:var(--font-mono); font-size:11px; font-weight:700; letter-spacing:.08em; color:var(--accent); text-transform:uppercase; }
+.rh-count { font-family:var(--font-mono); font-size:10px; color:var(--text-dim); }
+.rh-btn { font-size:10px; padding:3px 10px; height:24px; }
+.rh-table-wrap { flex:1; overflow:auto; padding:0; }
+.rh-table { width:100%; border-collapse:collapse; font-family:var(--font-mono); font-size:10px; white-space:nowrap; }
+.rh-table thead th { position:sticky; top:0; background:var(--bg); color:var(--text-dim); font-weight:600; text-align:left; padding:7px 10px; border-bottom:1px solid var(--border); letter-spacing:.05em; font-size:9px; text-transform:uppercase; }
+.rh-table tbody tr { border-bottom:1px solid rgba(255,255,255,0.04); transition:background .12s; }
+.rh-table tbody tr:hover { background:rgba(255,255,255,0.04); }
+.rh-table tbody tr.rh-current { background:rgba(34,211,238,0.06); }
+.rh-table td { padding:6px 10px; color:var(--text-muted); vertical-align:middle; }
+.rh-table td:first-child { color:var(--text-dim); }
+.rh-seed { font-family:var(--font-mono); font-size:9px; background:rgba(34,211,238,0.08); color:var(--accent); padding:2px 6px; border-radius:3px; border:1px solid rgba(34,211,238,0.15); cursor:default; }
+.rh-type { font-size:9px; padding:2px 6px; border-radius:3px; background:rgba(255,255,255,0.05); color:var(--text); letter-spacing:.04em; }
+.rh-sil-pos { color:#34d399; }
+.rh-sil-neg { color:#f87171; }
+.rh-replay { font-family:var(--font-mono); font-size:9px; padding:3px 9px; background:rgba(34,211,238,0.1); color:var(--accent); border:1px solid rgba(34,211,238,0.2); border-radius:4px; cursor:pointer; transition:background .15s; white-space:nowrap; }
+.rh-replay:hover { background:rgba(34,211,238,0.22); }
+.rh-empty { padding:40px; text-align:center; font-family:var(--font-mono); font-size:11px; color:var(--text-dim); opacity:.6; }
+.rh-na { color:rgba(255,255,255,0.18); }
+
+/* ===== METRICS BAR ===== */
+.metrics-bar {
+  height: 72px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  background: var(--sidebar-bg);
+  padding: 8px 12px;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  align-items: stretch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.metric-card {
+  flex: 1;
+  min-width: 180px;
+  background: var(--panel-bg);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--border);
+  transition: border-color 0.2s;
+}
+.metric-card:hover { border-color: var(--border-bright); }
+
+.mc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mc-algo {
+  font-size: 9px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.mc-algo.kmeans { color: var(--accent); }
+.mc-algo.dbscan { color: var(--amber); }
+.mc-algo.hier   { color: var(--violet); }
+.mc-algo.ms     { color: var(--emerald); }
+
+.mc-status {
+  font-size: 8px;
+  font-family: var(--font-mono);
+  color: var(--text-dim);
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255,255,255,0.03);
+}
+.mc-status.done { color: var(--emerald); }
+.mc-status.running { color: var(--amber); }
+
+.mc-vals {
+  display: flex;
+  gap: 10px;
+}
+
+.mc-val-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mc-val-label {
+  font-size: 8px;
+  font-family: var(--font-mono);
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.mc-val-num {
+  font-size: 12px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.trend-up { color: var(--emerald); font-size: 9px; }
+.trend-dn { color: var(--rose); font-size: 9px; }
+.trend-eq { color: var(--text-dim); font-size: 9px; }
+
+/* ===== MISC ===== */
+.toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius);
+  padding: 10px 16px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--accent);
+  z-index: 999;
+  animation: fadeInUp 0.3s ease, fadeOut 0.3s ease 1.8s forwards;
+}
+
+@keyframes fadeInUp { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+@keyframes fadeOut { to { opacity:0; } }
+
+/* Scrollbar global */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ===== SIDEBAR ===== -->
+<aside class="sidebar">
+  <div class="sidebar-header">
+    <div class="brand">
+      <span class="brand-name">Cluster Lab</span>
+      <span class="brand-tag">v1.0</span>
+    </div>
+  </div>
+
+  <div class="sidebar-body">
+
+    <!-- Data Generation -->
+    <div class="ctrl-section" id="sec-data">
+      <div class="ctrl-section-head" onclick="toggleSection('sec-data')">
+        <span class="ctrl-section-title data">⬡ Data Generation</span>
+        <span class="collapse-icon">▼</span>
+      </div>
+      <div class="ctrl-section-body">
+        <div class="ctrl-row">
+          <span class="ctrl-label">Dataset Type</span>
+          <select id="data-type" onchange="onDataTypeChange()">
+            <option value="blobs">Overlapping Blobs</option>
+            <option value="moons">Two Moons</option>
+            <option value="circles">Concentric Rings</option>
+            <option value="lines">Two Lines</option>
+            <option value="tilted-lines">Two Tilted Lines</option>
+            <option value="custom">Custom (Tunable)</option>
+          </select>
+        </div>
+        <div class="ctrl-row">
+          <label class="ctrl-label">Sample Size <span class="ctrl-val" id="lbl-n">200</span></label>
+          <input type="range" id="sl-n" min="100" max="500" step="10" value="200" oninput="updateLabel('lbl-n',this.value)">
+        </div>
+        <div class="ctrl-row">
+          <label class="ctrl-label">Noise Level <span class="ctrl-val" id="lbl-noise">0.10</span></label>
+          <input type="range" id="sl-noise" min="0" max="1" step="0.05" value="0.10" oninput="updateLabel('lbl-noise',parseFloat(this.value).toFixed(2))">
+        </div>
+        <div id="custom-controls" style="display:none; flex-direction:column; gap:9px;">
+          <div class="ctrl-row">
+            <label class="ctrl-label">Num Clusters <span class="ctrl-val" id="lbl-custom-k">3</span></label>
+            <input type="range" id="sl-custom-k" min="2" max="8" step="1" value="3" oninput="updateLabel('lbl-custom-k',this.value)">
+          </div>
+          <div class="ctrl-row">
+            <label class="ctrl-label">Cluster Spread <span class="ctrl-val" id="lbl-spread">0.40</span></label>
+            <input type="range" id="sl-spread" min="0.1" max="1.5" step="0.05" value="0.40" oninput="updateLabel('lbl-spread',parseFloat(this.value).toFixed(2))">
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="generateAndRender()">⟳ Generate Data</button>
+        <button class="btn btn-ghost" onclick="randomizeAll()">⚄ Randomize</button>
+      </div>
+    </div>
+
+    <!-- K-Means -->
+    <div class="ctrl-section" id="sec-kmeans">
+      <div class="ctrl-section-head" onclick="toggleSection('sec-kmeans')">
+        <span class="ctrl-section-title kmeans">◈ K-Means</span>
+        <span class="collapse-icon">▼</span>
+      </div>
+      <div class="ctrl-section-body">
+        <div class="ctrl-row">
+          <label class="ctrl-label">k (clusters) <span class="ctrl-val" id="lbl-k">3</span></label>
+          <input type="range" id="sl-k" min="1" max="10" step="1" value="3" oninput="updateLabel('lbl-k',this.value)">
+        </div>
+        <div class="ctrl-row">
+          <label class="ctrl-label">Random State <span class="ctrl-val" id="lbl-rs">42</span></label>
+          <input type="range" id="sl-rs" min="1" max="200" step="1" value="42" oninput="updateLabel('lbl-rs',this.value)">
+        </div>
+        <button class="btn btn-primary" onclick="runKMeans()">▶ Run K-Means</button>
+        <button class="btn btn-secondary" onclick="autoEstimateK()" id="btn-auto-k">⚙ Auto Estimate k</button>
+        <div id="auto-k-result" style="display:none;"></div>
+      </div>
+    </div>
+
+    <!-- DBSCAN -->
+    <div class="ctrl-section" id="sec-dbscan">
+      <div class="ctrl-section-head" onclick="toggleSection('sec-dbscan')">
+        <span class="ctrl-section-title dbscan">◉ DBSCAN</span>
+        <span class="collapse-icon">▼</span>
+      </div>
+      <div class="ctrl-section-body">
+        <div class="ctrl-row">
+          <label class="ctrl-label">Epsilon (ε) <span class="ctrl-val" id="lbl-eps">0.50</span></label>
+          <input type="range" class="amber" id="sl-eps" min="0.05" max="2.0" step="0.05" value="0.50" oninput="updateLabel('lbl-eps',parseFloat(this.value).toFixed(2))">
+        </div>
+        <div class="ctrl-row">
+          <label class="ctrl-label">Min Samples <span class="ctrl-val" id="lbl-ms">5</span></label>
+          <input type="range" class="amber" id="sl-minsamp" min="2" max="20" step="1" value="5" oninput="updateLabel('lbl-ms',this.value)">
+        </div>
+        <button class="btn btn-amber" onclick="runDBSCAN()">▶ Run DBSCAN</button>
+        <button class="btn btn-secondary" onclick="autoEstimateDBSCAN()" id="btn-auto-db">⚙ Auto Estimate</button>
+        <div id="auto-db-result" style="display:none;"></div>
+      </div>
+    </div>
+
+    <!-- Hierarchical -->
+    <div class="ctrl-section" id="sec-hier">
+      <div class="ctrl-section-head" onclick="toggleSection('sec-hier')">
+        <span class="ctrl-section-title hier">⬡ Hierarchical</span>
+        <span class="collapse-icon">▼</span>
+      </div>
+      <div class="ctrl-section-body">
+        <div class="ctrl-row">
+          <span class="ctrl-label">Linkage</span>
+          <select id="sl-linkage">
+            <option value="ward">Ward</option>
+            <option value="complete">Complete</option>
+            <option value="average">Average</option>
+            <option value="single">Single</option>
+          </select>
+        </div>
+        <div class="ctrl-row">
+          <label class="ctrl-label">Num Clusters <span class="ctrl-val" id="lbl-hk">3</span></label>
+          <input type="range" class="violet" id="sl-hk" min="2" max="10" step="1" value="3" oninput="updateLabel('lbl-hk',this.value)">
+        </div>
+        <button class="btn btn-violet" onclick="runHierarchical()">▶ Run Hierarchical</button>
+        <button class="btn btn-secondary" onclick="autoEstimateHK()" id="btn-auto-hk">⚙ Auto Estimate k</button>
+        <div id="auto-hk-result" style="display:none;"></div>
+      </div>
+    </div>
+
+    <!-- Mean Shift -->
+    <div class="ctrl-section" id="sec-ms">
+      <div class="ctrl-section-head" onclick="toggleSection('sec-ms')">
+        <span class="ctrl-section-title ms">◎ Mean Shift</span>
+        <span class="collapse-icon">▼</span>
+      </div>
+      <div class="ctrl-section-body">
+        <div class="ctrl-row">
+          <label class="ctrl-label">Bandwidth <span class="ctrl-val" id="lbl-bw">0.50</span></label>
+          <input type="range" class="emerald" id="sl-bw" min="0.1" max="2.0" step="0.05" value="0.50" oninput="updateLabel('lbl-bw',parseFloat(this.value).toFixed(2))">
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-ghost" onclick="autoEstimateBW()" style="font-size:10px">⟳ Auto Estimate</button>
+          <button class="btn btn-emerald" onclick="runMeanShift()">▶ Run</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- HDBSCAN -->
+    <div class="ctrl-section" id="sec-hdbscan">
+      <div class="ctrl-section-head" onclick="toggleSection('sec-hdbscan')">
+        <span class="ctrl-section-title" style="color:#f97316">⬡ HDBSCAN</span>
+        <span class="collapse-icon">▼</span>
+      </div>
+      <div class="ctrl-section-body">
+        <div class="ctrl-row">
+          <label class="ctrl-label">Min Cluster Size <span class="ctrl-val" id="lbl-hdb-mcs">15</span></label>
+          <input type="range" id="sl-hdb-mcs" min="2" max="100" step="1" value="15" oninput="updateLabel('lbl-hdb-mcs',this.value)">
+        </div>
+        <div class="ctrl-row">
+          <label class="ctrl-label">Min Samples <span class="ctrl-val" id="lbl-hdb-ms">5</span></label>
+          <input type="range" id="sl-hdb-ms" min="1" max="50" step="1" value="5" oninput="updateLabel('lbl-hdb-ms',this.value)">
+        </div>
+        <button class="btn" style="background:rgba(249,115,22,0.1);color:#f97316;border:1px solid rgba(249,115,22,0.25)" onclick="runHDBSCAN()">▶ Run HDBSCAN</button>
+        <button class="btn btn-secondary" onclick="autoEstimateHDBSCAN()" id="btn-auto-hdb">⚙ Auto Estimate</button>
+        <div id="auto-hdb-result" style="display:none;"></div>
+      </div>
+    </div>
+
+    <!-- Global Controls -->
+    <div class="ctrl-section" id="sec-global">
+      <div class="ctrl-section-head" onclick="toggleSection('sec-global')">
+        <span class="ctrl-section-title global">▣ Controls</span>
+        <span class="collapse-icon">▼</span>
+      </div>
+      <div class="ctrl-section-body">
+        <button class="btn btn-runall" onclick="runAll()">▶▶ Run All Algorithms</button>
+        <div class="btn-row">
+          <button class="btn btn-ghost" onclick="resetAll()">✕ Reset</button>
+          <button class="btn btn-ghost" onclick="exportCSV()">↓ Export CSV</button>
+        </div>
+        <button class="btn btn-ghost" onclick="shareURL()">⧉ Copy Share URL</button>
+      </div>
+    </div>
+
+  </div><!-- end sidebar-body -->
+
+  <div class="sidebar-footer">
+    <div class="info-box" id="info-box">
+      <strong>Cluster Lab</strong> — Generate synthetic data, then run clustering algorithms and compare their results in real-time.
+    </div>
+  </div>
+</aside><!-- end sidebar -->
+
+<!-- ===== MAIN ===== -->
+<main class="main">
+
+  <!-- Tab navigation -->
+  <nav class="tab-nav">
+    <button class="tab-btn active" onclick="switchTab('overview',this)">Overview</button>
+    <button class="tab-btn" onclick="switchTab('silhouette',this)">Silhouette Plots</button>
+    <button class="tab-btn" onclick="switchTab('gap',this)">Gap Statistic</button>
+    <button class="tab-btn" onclick="switchTab('metrics',this)">Metrics Table</button>
+    <button class="tab-btn" onclick="switchTab('history',this)">Run History</button>
+    <div class="tab-nav-right">
+      <span id="data-count" style="font-size:10px;font-family:var(--font-mono);color:var(--text-dim);">n=0</span>
+    </div>
+  </nav>
+
+  <!-- Tab panels -->
+  <div class="tab-panels">
+
+    <!-- Overview: 6 plots -->
+    <div class="tab-panel active" id="tab-overview">
+      <div class="plots-grid-6">
+        <div class="plot-card" id="pc-kmeans">
+          <span class="plot-card-label label-kmeans">K-Means</span>
+          <div class="plot-loading" id="ld-kmeans"><div class="spinner"></div>Running…</div>
+          <div id="plot-kmeans" style="position:absolute;inset:0;overflow:hidden;"></div>
+        </div>
+        <div class="plot-card" id="pc-dbscan">
+          <span class="plot-card-label label-dbscan">DBSCAN</span>
+          <div class="plot-loading" id="ld-dbscan"><div class="spinner"></div>Running…</div>
+          <div id="plot-dbscan" style="position:absolute;inset:0;overflow:hidden;"></div>
+        </div>
+        <div class="plot-card" id="pc-hier">
+          <span class="plot-card-label label-hier">Hierarchical</span>
+          <div class="plot-loading" id="ld-hier"><div class="spinner"></div>Running…</div>
+          <div id="plot-hier" style="position:absolute;inset:0;overflow:hidden;"></div>
+        </div>
+        <div class="plot-card" id="pc-ms">
+          <span class="plot-card-label label-ms">Mean Shift</span>
+          <div class="plot-loading" id="ld-ms"><div class="spinner"></div>Running…</div>
+          <div id="plot-ms" style="position:absolute;inset:0;overflow:hidden;"></div>
+        </div>
+        <div class="plot-card" id="pc-hdbscan">
+          <span class="plot-card-label label-hdbscan">HDBSCAN</span>
+          <div class="plot-loading" id="ld-hdbscan"><div class="spinner"></div>Running…</div>
+          <div id="plot-hdbscan" style="position:absolute;inset:0;overflow:hidden;"></div>
+        </div>
+        <div class="plot-card">
+          <span class="plot-card-label label-elbow">Elbow Curve</span>
+          <div id="plot-elbow" style="width:100%;height:100%;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Silhouette plots -->
+    <div class="tab-panel" id="tab-silhouette">
+      <div class="plots-grid-4" style="height:100%">
+        <div class="plot-card">
+          <span class="plot-card-label label-kmeans">K-Means Silhouette</span>
+          <div id="plot-sil-kmeans" style="width:100%;height:100%;"></div>
+        </div>
+        <div class="plot-card">
+          <span class="plot-card-label label-dbscan">DBSCAN Silhouette</span>
+          <div id="plot-sil-dbscan" style="width:100%;height:100%;"></div>
+        </div>
+        <div class="plot-card">
+          <span class="plot-card-label label-hier">Hierarchical Silhouette</span>
+          <div id="plot-sil-hier" style="width:100%;height:100%;"></div>
+        </div>
+        <div class="plot-card">
+          <span class="plot-card-label label-ms">Mean Shift Silhouette</span>
+          <div id="plot-sil-ms" style="width:100%;height:100%;"></div>
+        </div>
+        <div class="plot-card">
+          <span class="plot-card-label label-hdbscan">HDBSCAN Silhouette</span>
+          <div id="plot-sil-hdbscan" style="width:100%;height:100%;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Metrics Table -->
+    <div class="tab-panel" id="tab-metrics">
+      <div style="width:100%;height:100%;padding:8px;box-sizing:border-box;">
+        <div id="plot-metrics" style="width:100%;height:100%;"></div>
+      </div>
+    </div>
+
+    <!-- Gap Statistic -->
+    <div class="tab-panel" id="tab-gap">
+      <div class="gap-plot-wrap">
+        <div id="plot-gap" style="width:100%;height:100%;min-height:400px;"></div>
+      </div>
+    </div>
+
+    <!-- Run History -->
+    <div class="tab-panel" id="tab-history">
+      <div class="rh-wrap">
+        <div class="rh-toolbar">
+          <span class="rh-title">Run History</span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <span id="rh-count" class="rh-count">0 runs</span>
+            <button class="btn btn-ghost rh-btn" onclick="exportRunLog()">↓ Export Log</button>
+            <button class="btn btn-ghost rh-btn" style="color:#f87171" onclick="clearRunHistory()">✕ Clear</button>
+          </div>
+        </div>
+        <div class="rh-table-wrap">
+          <table class="rh-table" id="rh-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Seed</th>
+                <th>Type</th>
+                <th>N</th>
+                <th>Noise</th>
+                <th>KM k / Sil</th>
+                <th>DB k / Sil / DBCV</th>
+                <th>HC k / Sil</th>
+                <th>MS k / Sil</th>
+                <th>HDB k / Sil / DBCV</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="rh-tbody"></tbody>
+          </table>
+          <div id="rh-empty" class="rh-empty">No runs yet — generate data and run algorithms to start logging.</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- end tab-panels -->
+
+  <!-- Metrics bar -->
+  <div class="metrics-bar">
+    <!-- K-Means card -->
+    <div class="metric-card">
+      <div class="mc-head">
+        <span class="mc-algo kmeans">K-Means</span>
+        <span class="mc-status" id="st-kmeans">idle</span>
+      </div>
+      <div class="mc-vals">
+        <div class="mc-val-item">
+          <span class="mc-val-label">Silhouette</span>
+          <span class="mc-val-num" id="mv-kmeans-sil">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">CH Index</span>
+          <span class="mc-val-num" id="mv-kmeans-ch">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">Davies-B</span>
+          <span class="mc-val-num" id="mv-kmeans-db">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">Inertia</span>
+          <span class="mc-val-num" id="mv-kmeans-inertia">—</span>
+        </div>
+      </div>
+    </div>
+    <!-- DBSCAN card -->
+    <div class="metric-card">
+      <div class="mc-head">
+        <span class="mc-algo dbscan">DBSCAN</span>
+        <span class="mc-status" id="st-dbscan">idle</span>
+      </div>
+      <div class="mc-vals">
+        <div class="mc-val-item">
+          <span class="mc-val-label">Silhouette</span>
+          <span class="mc-val-num" id="mv-dbscan-sil">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">CH Index</span>
+          <span class="mc-val-num" id="mv-dbscan-ch">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">Davies-B</span>
+          <span class="mc-val-num" id="mv-dbscan-db">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">DBCV ↑</span>
+          <span class="mc-val-num" id="mv-dbscan-dbcv">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">Noise Pts</span>
+          <span class="mc-val-num" id="mv-dbscan-noise">—</span>
+        </div>
+      </div>
+    </div>
+    <!-- Hierarchical card -->
+    <div class="metric-card">
+      <div class="mc-head">
+        <span class="mc-algo hier">Hierarchical</span>
+        <span class="mc-status" id="st-hier">idle</span>
+      </div>
+      <div class="mc-vals">
+        <div class="mc-val-item">
+          <span class="mc-val-label">Silhouette</span>
+          <span class="mc-val-num" id="mv-hier-sil">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">CH Index</span>
+          <span class="mc-val-num" id="mv-hier-ch">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">Davies-B</span>
+          <span class="mc-val-num" id="mv-hier-db">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">Linkage</span>
+          <span class="mc-val-num" id="mv-hier-link">—</span>
+        </div>
+      </div>
+    </div>
+    <!-- Mean Shift card -->
+    <div class="metric-card">
+      <div class="mc-head">
+        <span class="mc-algo ms">Mean Shift</span>
+        <span class="mc-status" id="st-ms">idle</span>
+      </div>
+      <div class="mc-vals">
+        <div class="mc-val-item">
+          <span class="mc-val-label">Silhouette</span>
+          <span class="mc-val-num" id="mv-ms-sil">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">CH Index</span>
+          <span class="mc-val-num" id="mv-ms-ch">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">Davies-B</span>
+          <span class="mc-val-num" id="mv-ms-db">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">Clusters</span>
+          <span class="mc-val-num" id="mv-ms-k">—</span>
+        </div>
+      </div>
+    </div>
+    <!-- HDBSCAN card -->
+    <div class="metric-card">
+      <div class="mc-head">
+        <span class="mc-algo" style="color:#f97316">HDBSCAN</span>
+        <span class="mc-status" id="st-hdbscan">idle</span>
+      </div>
+      <div class="mc-vals">
+        <div class="mc-val-item">
+          <span class="mc-val-label">Silhouette</span>
+          <span class="mc-val-num" id="mv-hdbscan-sil">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">CH Index</span>
+          <span class="mc-val-num" id="mv-hdbscan-ch">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">Davies-B</span>
+          <span class="mc-val-num" id="mv-hdbscan-db">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">DBCV ↑</span>
+          <span class="mc-val-num" id="mv-hdbscan-dbcv">—</span>
+        </div>
+        <div class="mc-val-item">
+          <span class="mc-val-label">Noise Pts</span>
+          <span class="mc-val-num" id="mv-hdbscan-noise">—</span>
+        </div>
+      </div>
+    </div>
+  </div><!-- end metrics-bar -->
+
+</main>
+</div><!-- end app -->
+
+<script>
+/* =============================================
+   CONSTANTS
+============================================= */
+const CLUSTER_COLORS = [
+  '#22d3ee','#f59e0b','#a78bfa','#34d399',
+  '#fb7185','#60a5fa','#fbbf24','#c084fc',
+  '#4ade80','#f97316','#e879f9','#2dd4bf'
+];
+const NOISE_COLOR = '#374151';
+
+const DARK_LAYOUT = {
+  paper_bgcolor: 'rgba(0,0,0,0)',
+  plot_bgcolor:  'rgba(8,13,26,0.95)',
+  font: { family: '"JetBrains Mono", monospace', color: '#4a5580', size: 9 },
+  margin: { t: 28, r: 8, b: 32, l: 36 },
+  xaxis: {
+    gridcolor: 'rgba(34,211,238,0.06)',
+    zeroline: false,
+    tickfont: { size: 8, color: '#3d4a6a' },
+    linecolor: 'rgba(34,211,238,0.08)'
+  },
+  yaxis: {
+    gridcolor: 'rgba(34,211,238,0.06)',
+    zeroline: false,
+    tickfont: { size: 8, color: '#3d4a6a' },
+    linecolor: 'rgba(34,211,238,0.08)'
+  },
+  legend: {
+    font: { size: 8, color: '#4a5580' },
+    bgcolor: 'rgba(0,0,0,0)',
+    borderwidth: 0
+  },
+  hoverlabel: {
+    bgcolor: '#0d1525',
+    bordercolor: '#22d3ee',
+    font: { family: '"JetBrains Mono", monospace', color: '#dde4f0', size: 11 }
+  }
+};
+const PCFG = { displayModeBar: false };
+
+/* =============================================
+   STATE
+============================================= */
+const state = {
+  data: [],
+  results: { kmeans: null, dbscan: null, hier: null, ms: null, hdbscan: null },
+  prev:    { kmeans: null, dbscan: null, hier: null, ms: null, hdbscan: null },
+  kSweep: null,
+  currentSeed: null,
+  currentRunId: null,
+  runHistory: JSON.parse(localStorage.getItem('clusterlab_history') || '[]'),
+  cfg: {
+    dataType: 'blobs', n: 200, noise: 0.10,
+    customK: 3, spread: 0.40,
+    km: { k: 3, rs: 42 },
+    db: { eps: 0.50, minSamp: 5 },
+    hi: { linkage: 'ward', k: 3 },
+    ms: { bw: 0.50 },
+    hdb: { mcs: 15, ms: 5 }
+  }
+};
+
+/* =============================================
+   UTILITIES
+============================================= */
+function euc(a, b) {
+  const dx = a[0]-b[0], dy = a[1]-b[1];
+  return Math.sqrt(dx*dx + dy*dy);
+}
+function dist2(a, b) {
+  return (a[0]-b[0])**2 + (a[1]-b[1])**2;
+}
+function centroid(pts) {
+  if (!pts.length) return [0,0];
+  return [
+    pts.reduce((s,p)=>s+p[0],0)/pts.length,
+    pts.reduce((s,p)=>s+p[1],0)/pts.length
+  ];
+}
+function seededRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = Math.imul(s ^ (s >>> 15), s | 1);
+    s ^= s + Math.imul(s ^ (s >>> 7), s | 61);
+    return ((s ^ (s >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function randNormal(rng) {
+  const u = rng(), v = rng();
+  return Math.sqrt(-2*Math.log(u+1e-12)) * Math.cos(2*Math.PI*v);
+}
+function normalizeData(data) {
+  if (!data.length) return data;
+  let mnX=Infinity, mxX=-Infinity, mnY=Infinity, mxY=-Infinity;
+  for (const [x,y] of data) {
+    mnX=Math.min(mnX,x); mxX=Math.max(mxX,x);
+    mnY=Math.min(mnY,y); mxY=Math.max(mxY,y);
+  }
+  const cx=(mnX+mxX)/2, cy=(mnY+mxY)/2;
+  const range = Math.max(mxX-mnX, mxY-mnY) || 1;
+  const sc = 4/range;
+  return data.map(([x,y]) => [(x-cx)*sc, (y-cy)*sc]);
+}
+function clamp(v,mn,mx) { return Math.max(mn,Math.min(mx,v)); }
+function fmt(v, dec=3) {
+  if (v === null || v === undefined || !isFinite(v)) return '—';
+  return v.toFixed(dec);
+}
+
+/* =============================================
+   DATA GENERATORS
+============================================= */
+function generateBlobs(n, noise, rng, k=3, spread=0.35) {
+  const angles = Array.from({length:k}, (_,i) => 2*Math.PI*i/k);
+  const r = 1.2;
+  const centers = angles.map(a => [r*Math.cos(a), r*Math.sin(a)]);
+  const data = [];
+  for (let i = 0; i < n; i++) {
+    const c = centers[i % k];
+    data.push([
+      c[0] + randNormal(rng) * (spread + noise * 0.6),
+      c[1] + randNormal(rng) * (spread + noise * 0.6)
+    ]);
+  }
+  return data;
+}
+
+function generateMoons(n, noise, rng) {
+  const data = [];
+  for (let i = 0; i < n; i++) {
+    const t = rng() * Math.PI;
+    if (i % 2 === 0) {
+      data.push([Math.cos(t) + randNormal(rng)*noise*0.25, Math.sin(t) + randNormal(rng)*noise*0.25]);
+    } else {
+      data.push([1-Math.cos(t) + randNormal(rng)*noise*0.25, 0.4-Math.sin(t) + randNormal(rng)*noise*0.25]);
+    }
+  }
+  return data;
+}
+
+function generateCircles(n, noise, rng) {
+  const radii = [0.4, 0.9, 1.6];
+  const data = [];
+  for (let i = 0; i < n; i++) {
+    const r = radii[i % radii.length];
+    const t = rng() * 2 * Math.PI;
+    data.push([r*Math.cos(t) + randNormal(rng)*noise*0.15, r*Math.sin(t) + randNormal(rng)*noise*0.15]);
+  }
+  return data;
+}
+
+function generateLines(n, noise, rng) {
+  const data = [];
+  for (let i = 0; i < n; i++) {
+    const t = rng() * 4 - 2;
+    const offset = i % 2 === 0 ? 0.6 : -0.6;
+    data.push([t + randNormal(rng)*noise*0.12, offset + randNormal(rng)*noise*0.4]);
+  }
+  return data;
+}
+
+function generateTiltedLines(n, noise, rng) {
+  const data = [];
+  const angle = Math.PI / 4; // 45° tilt
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  for (let i = 0; i < n; i++) {
+    const t = rng() * 4 - 2;
+    const offset = i % 2 === 0 ? 0.7 : -0.7;
+    const px = t + randNormal(rng) * noise * 0.12;
+    const py = offset + randNormal(rng) * noise * 0.35;
+    // Rotate point around origin
+    data.push([px * cos - py * sin, px * sin + py * cos]);
+  }
+  return data;
+}
+
+function generateCustom(n, noise, rng, k, spread) {
+  return generateBlobs(n, noise, rng, k, spread);
+}
+
+function makeData(cfg, forceSeed = null) {
+  const seed = forceSeed || (Math.floor(Math.random() * 999999) + 1);
+  const rng = seededRng(seed);
+  let raw;
+  switch (cfg.dataType) {
+    case 'moons':   raw = generateMoons(cfg.n, cfg.noise, rng); break;
+    case 'circles': raw = generateCircles(cfg.n, cfg.noise, rng); break;
+    case 'lines':        raw = generateLines(cfg.n, cfg.noise, rng); break;
+    case 'tilted-lines': raw = generateTiltedLines(cfg.n, cfg.noise, rng); break;
+    case 'custom':  raw = generateCustom(cfg.n, cfg.noise, rng, cfg.customK, cfg.spread); break;
+    default:        raw = generateBlobs(cfg.n, cfg.noise, rng, 3, 0.35); break;
+  }
+  return { data: normalizeData(raw), seed };
+}
+
+/* =============================================
+   K-MEANS
+============================================= */
+function kMeans(data, k, seed=42, maxIter=200) {
+  const n = data.length;
+  if (n === 0 || k === 0) return { labels:[], centroids:[], inertia:0 };
+  k = Math.min(k, n);
+  const rng = seededRng(seed);
+
+  // K-Means++ init
+  let cents = [data[Math.floor(rng() * n)]];
+  for (let c = 1; c < k; c++) {
+    const dists = data.map(p => {
+      let mn = Infinity;
+      for (const ct of cents) { const d=dist2(p,ct); if(d<mn) mn=d; }
+      return mn;
+    });
+    const sum = dists.reduce((a,b)=>a+b,0);
+    let r = rng() * sum, cum = 0;
+    for (let i = 0; i < n; i++) {
+      cum += dists[i];
+      if (cum >= r) { cents.push(data[i]); break; }
+    }
+    if (cents.length <= c) cents.push(data[Math.floor(rng()*n)]);
+  }
+
+  let labels = new Array(n).fill(0);
+  for (let iter = 0; iter < maxIter; iter++) {
+    let changed = false;
+    for (let i = 0; i < n; i++) {
+      let mn=Infinity, mc=0;
+      for (let c = 0; c < k; c++) { const d=dist2(data[i],cents[c]); if(d<mn){mn=d;mc=c;} }
+      if (labels[i] !== mc) { labels[i]=mc; changed=true; }
+    }
+    if (!changed) break;
+    const sums = Array.from({length:k}, ()=>[0,0]);
+    const cnts = new Array(k).fill(0);
+    for (let i = 0; i < n; i++) {
+      sums[labels[i]][0]+=data[i][0]; sums[labels[i]][1]+=data[i][1]; cnts[labels[i]]++;
+    }
+    for (let c = 0; c < k; c++) {
+      if (cnts[c] > 0) cents[c] = [sums[c][0]/cnts[c], sums[c][1]/cnts[c]];
+    }
+  }
+  // Remove empty clusters
+  const activeCentroids = [];
+  const labelMap = {};
+  for (let c = 0; c < k; c++) {
+    if (labels.some(l=>l===c)) { labelMap[c]=activeCentroids.length; activeCentroids.push(cents[c]); }
+  }
+  const finalLabels = labels.map(l => labelMap[l] !== undefined ? labelMap[l] : 0);
+  const inertia = finalLabels.reduce((s,c,i) => s + dist2(data[i], activeCentroids[c]), 0);
+  return { labels: finalLabels, centroids: activeCentroids, inertia };
+}
+
+/* =============================================
+   DBSCAN
+============================================= */
+function dbscan(data, eps, minSamp) {
+  const n = data.length;
+  if (!n) return { labels:[], nClusters:0, nNoise:0 };
+  const labels = new Array(n).fill(-2); // -2=unvisited
+  let cid = 0;
+
+  function neighbors(idx) {
+    const res = [];
+    for (let i = 0; i < n; i++) { if (euc(data[idx],data[i]) <= eps) res.push(i); }
+    return res;
+  }
+
+  for (let i = 0; i < n; i++) {
+    if (labels[i] !== -2) continue;
+    const nb = neighbors(i);
+    if (nb.length < minSamp) { labels[i] = -1; continue; }
+    labels[i] = cid;
+    const seeds = new Set(nb);
+    seeds.delete(i);
+    for (const q of seeds) {
+      if (labels[q] === -1) labels[q] = cid;
+      if (labels[q] >= 0) continue;
+      labels[q] = cid;
+      const qNb = neighbors(q);
+      if (qNb.length >= minSamp) { for (const nb2 of qNb) { if (labels[nb2] < 0) seeds.add(nb2); } }
+    }
+    cid++;
+  }
+  return { labels, nClusters: cid, nNoise: labels.filter(l=>l===-1).length };
+}
+
+/* =============================================
+   HIERARCHICAL (Agglomerative)
+============================================= */
+function hierarchical(data, nClusters, linkage='ward') {
+  const n = data.length;
+  if (!n) return { labels:[], nClusters:0 };
+  nClusters = Math.min(nClusters, n);
+
+  // Build initial distance matrix
+  const D = Array.from({length:n}, (_,i) => Array.from({length:n}, (_,j) => euc(data[i],data[j])));
+  const sizes = new Float64Array(n).fill(1);
+  const cents = data.map(p=>[...p]);
+  const labels = Int32Array.from({length:n}, (_,i)=>i);
+  const active = new Set(Array.from({length:n}, (_,i)=>i));
+
+  while (active.size > nClusters) {
+    let minD=Infinity, minI=-1, minJ=-1;
+    const arr = [...active];
+    for (let ai=0; ai<arr.length; ai++) {
+      for (let aj=ai+1; aj<arr.length; aj++) {
+        const d = D[arr[ai]][arr[aj]];
+        if (d < minD) { minD=d; minI=arr[ai]; minJ=arr[aj]; }
+      }
+    }
+    const nI=sizes[minI], nJ=sizes[minJ];
+    // Update distances
+    for (const k of active) {
+      if (k===minI||k===minJ) continue;
+      const nK=sizes[k];
+      const dIK=D[minI][k], dJK=D[minJ][k], dIJ=D[minI][minJ];
+      let nd;
+      switch(linkage) {
+        case 'single':   nd=Math.min(dIK,dJK); break;
+        case 'complete': nd=Math.max(dIK,dJK); break;
+        case 'average':  nd=(nI*dIK+nJ*dJK)/(nI+nJ); break;
+        case 'ward': {
+          const f1=(nI+nK)/(nI+nJ+nK), f2=(nJ+nK)/(nI+nJ+nK), f3=-nK/(nI+nJ+nK);
+          nd=Math.sqrt(Math.max(0, f1*dIK*dIK + f2*dJK*dJK + f3*dIJ*dIJ));
+          break;
+        }
+        default: nd=(nI*dIK+nJ*dJK)/(nI+nJ);
+      }
+      D[minI][k]=nd; D[k][minI]=nd;
+    }
+    sizes[minI]=nI+nJ;
+    cents[minI]=[(cents[minI][0]*nI+cents[minJ][0]*nJ)/(nI+nJ),(cents[minI][1]*nI+cents[minJ][1]*nJ)/(nI+nJ)];
+    for (let i=0;i<n;i++) { if(labels[i]===minJ) labels[i]=minI; }
+    active.delete(minJ);
+  }
+
+  const activeArr=[...active].sort((a,b)=>a-b);
+  const lmap={};
+  activeArr.forEach((id,idx)=>lmap[id]=idx);
+  return { labels: Array.from(labels).map(l=>lmap[l]??0), nClusters: activeArr.length };
+}
+
+/* =============================================
+   MEAN SHIFT
+============================================= */
+function meanShift(data, bw, maxIter=100, tol=5e-4) {
+  const n = data.length;
+  if (!n) return { labels:[], modes:[], nClusters:0, nNoise:0 };
+  const inv2bw2 = 1/(2*bw*bw);
+  const truncDist = 3*bw;
+
+  let seeds = data.map(p=>[...p]);
+  for (let iter=0; iter<maxIter; iter++) {
+    let maxShift=0;
+    const next = seeds.map(seed => {
+      let wx=0, wy=0, ws=0;
+      for (const p of data) {
+        const d=euc(seed,p);
+        if (d>truncDist) continue;
+        const w=Math.exp(-d*d*inv2bw2);
+        wx+=w*p[0]; wy+=w*p[1]; ws+=w;
+      }
+      if (ws<1e-12) return seed;
+      return [wx/ws, wy/ws];
+    });
+    for (let i=0;i<n;i++) {
+      const s=euc(seeds[i],next[i]);
+      if(s>maxShift) maxShift=s;
+    }
+    seeds=next;
+    if(maxShift<tol) break;
+  }
+
+  // Merge nearby modes
+  const modes=[];
+  const modeLabel=new Array(n).fill(-1);
+  const mergeR=bw*0.6;
+  for (let i=0;i<n;i++) {
+    let found=-1;
+    for (let m=0;m<modes.length;m++) { if(euc(seeds[i],modes[m])<mergeR){found=m;break;} }
+    if (found>=0) { modeLabel[i]=found; }
+    else { modeLabel[i]=modes.length; modes.push([...seeds[i]]); }
+  }
+  return { labels:modeLabel, modes, nClusters:modes.length, nNoise:0 };
+}
+
+function estimateBW(data) {
+  // Use k-NN distances (k ≈ sqrt(n)) rather than all pairwise distances.
+  // All-pairwise 20th-percentile overshoots on multi-cluster data because
+  // inter-cluster pairs dominate and inflate the estimate.
+  const n = data.length;
+  const k = Math.max(3, Math.min(25, Math.round(Math.sqrt(n))));
+  const knnDists = [];
+  for (let i = 0; i < n; i++) {
+    const row = [];
+    for (let j = 0; j < n; j++) if (i !== j) row.push(euc(data[i], data[j]));
+    row.sort((a, b) => a - b);
+    knnDists.push(row[k - 1]);
+  }
+  knnDists.sort((a, b) => a - b);
+  // 40th-percentile of k-NN distances → bandwidth stays within local density scale
+  const bw = knnDists[Math.floor(knnDists.length * 0.40)];
+  return Math.max(0.05, Math.min(2.0, bw));
+}
+
+/* =============================================
+   METRICS
+============================================= */
+function silhouetteAvg(data, labels) {
+  const validIdx=[], ul=new Set();
+  for (let i=0;i<labels.length;i++) { if(labels[i]>=0){validIdx.push(i);ul.add(labels[i]);} }
+  if (ul.size<2) return -1;
+  const scores=[];
+  for (const i of validIdx) {
+    const li=labels[i];
+    let sumA=0, cntA=0;
+    for (const j of validIdx) {
+      if (j===i) continue;
+      if (labels[j]===li) { sumA+=euc(data[i],data[j]); cntA++; }
+    }
+    const a=cntA?sumA/cntA:0;
+    let b=Infinity;
+    for (const lbl of ul) {
+      if (lbl===li) continue;
+      let sumB=0, cntB=0;
+      for (const j of validIdx) { if(labels[j]===lbl){sumB+=euc(data[i],data[j]);cntB++;} }
+      if (cntB>0) b=Math.min(b, sumB/cntB);
+    }
+    if (b===Infinity) continue;
+    scores.push((b-a)/Math.max(a,b));
+  }
+  return scores.length ? scores.reduce((a,b)=>a+b,0)/scores.length : 0;
+}
+
+function silhouettePerPoint(data, labels) {
+  const ul=new Set();
+  for (const l of labels) if(l>=0) ul.add(l);
+  if (ul.size<2) return labels.map(()=>0);
+  const validIdx=[];
+  for (let i=0;i<labels.length;i++) if(labels[i]>=0) validIdx.push(i);
+  return labels.map((li,i) => {
+    if (li<0) return 0;
+    let sumA=0,cntA=0;
+    for (const j of validIdx) {
+      if(j===i) continue;
+      if(labels[j]===li){sumA+=euc(data[i],data[j]);cntA++;}
+    }
+    const a=cntA?sumA/cntA:0;
+    let b=Infinity;
+    for (const lbl of ul) {
+      if(lbl===li) continue;
+      let sumB=0,cntB=0;
+      for (const j of validIdx) { if(labels[j]===lbl){sumB+=euc(data[i],data[j]);cntB++;} }
+      if(cntB>0) b=Math.min(b,sumB/cntB);
+    }
+    if(b===Infinity) return 0;
+    return (b-a)/Math.max(a,b);
+  });
+}
+
+/* DBCV — Density-Based Cluster Validation (Moulavi et al., 2014)
+   Returns score in [-1, 1], higher is better. Returns null if < 2 clusters. */
+function dbcv(data, labels) {
+  const DIM = 2;
+  const clusterIds = [...new Set(labels)].filter(l => l >= 0);
+  if (clusterIds.length < 2) return null;
+
+  const clusters = {};
+  for (const cid of clusterIds) clusters[cid] = [];
+  labels.forEach((l, i) => { if (l >= 0) clusters[l].push(i); });
+  for (const cid of clusterIds) if (clusters[cid].length < 2) return null;
+
+  // Core distance: dcore(o) = (n_C-1)^(-1/d) * (Σ_{p≠o} 1/dist(o,p)^d)^(-1/d)
+  const cd = new Float64Array(data.length);
+  for (const cid of clusterIds) {
+    const pts = clusters[cid];
+    const factor = Math.pow(pts.length - 1, 1 / DIM);
+    for (const i of pts) {
+      let sum = 0;
+      for (const j of pts) {
+        if (i === j) continue;
+        const d = euc(data[i], data[j]);
+        if (d > 0) sum += 1 / (d * d); // d^DIM with DIM=2
+      }
+      cd[i] = sum > 0 ? factor * Math.pow(sum, -1 / DIM) : Infinity;
+    }
+  }
+
+  const mrd = (i, j) => Math.max(cd[i], cd[j], euc(data[i], data[j]));
+
+  // Per-cluster: Prim's MST on MRD → d_spanner = max edge weight
+  const dSpanner = {};
+  for (const cid of clusterIds) {
+    const pts = clusters[cid];
+    const key = new Float64Array(pts.length).fill(Infinity);
+    const inMST = new Uint8Array(pts.length);
+    key[0] = 0;
+    let maxEdge = 0;
+    for (let iter = 0; iter < pts.length; iter++) {
+      let u = -1, minK = Infinity;
+      for (let k = 0; k < pts.length; k++) if (!inMST[k] && key[k] < minK) { minK = key[k]; u = k; }
+      if (u === -1) break;
+      inMST[u] = 1;
+      if (minK > maxEdge) maxEdge = minK;
+      for (let k = 0; k < pts.length; k++) {
+        if (inMST[k]) continue;
+        const w = mrd(pts[u], pts[k]);
+        if (w < key[k]) key[k] = w;
+      }
+    }
+    dSpanner[cid] = maxEdge;
+  }
+
+  // DSPC(C_i) = min MRD to any point in any other cluster
+  const dspc = {};
+  for (const ci of clusterIds) {
+    dspc[ci] = Infinity;
+    for (const cj of clusterIds) {
+      if (ci === cj) continue;
+      for (const i of clusters[ci])
+        for (const j of clusters[cj]) {
+          const m = mrd(i, j);
+          if (m < dspc[ci]) dspc[ci] = m;
+        }
+    }
+  }
+
+  // Weighted cluster validity
+  const nValid = clusterIds.reduce((s, c) => s + clusters[c].length, 0);
+  let score = 0;
+  for (const cid of clusterIds) {
+    const ext = dspc[cid], int = dSpanner[cid];
+    const denom = Math.max(ext, int);
+    const vc = denom === 0 ? 1 : (ext - int) / denom;
+    score += (clusters[cid].length / nValid) * vc;
+  }
+  return score;
+}
+
+function calinskiHarabasz(data, labels) {
+  const n=data.length;
+  const ul=[...new Set(labels)].filter(l=>l>=0);
+  const k=ul.length;
+  if(k<2) return 0;
+  const overall=centroid(data);
+  let BGSS=0, WGSS=0;
+  for (const lbl of ul) {
+    const pts=data.filter((_,i)=>labels[i]===lbl);
+    const cc=centroid(pts);
+    BGSS+=pts.length*dist2(cc,overall);
+    WGSS+=pts.reduce((s,p)=>s+dist2(p,cc),0);
+  }
+  if(WGSS<1e-12) return Infinity;
+  return (BGSS/(k-1))/(WGSS/(n-k));
+}
+
+function daviesBouldin(data, labels) {
+  const ul=[...new Set(labels)].filter(l=>l>=0);
+  const k=ul.length;
+  if(k<2) return Infinity;
+  const clusters=ul.map(lbl=>{
+    const pts=data.filter((_,i)=>labels[i]===lbl);
+    const cc=centroid(pts);
+    const sc=pts.reduce((s,p)=>s+euc(p,cc),0)/(pts.length||1);
+    return {cc,sc};
+  });
+  let db=0;
+  for (let i=0;i<k;i++) {
+    let mxR=0;
+    for (let j=0;j<k;j++) {
+      if(i===j) continue;
+      const dij=euc(clusters[i].cc,clusters[j].cc);
+      if(dij<1e-12) continue;
+      mxR=Math.max(mxR,(clusters[i].sc+clusters[j].sc)/dij);
+    }
+    db+=mxR;
+  }
+  return db/k;
+}
+
+function gapStatistic(data, labels, nRef=5) {
+  const ul=[...new Set(labels)].filter(l=>l>=0);
+  const k=Math.max(ul.length,1);
+  function logWk(d,l) {
+    const uniq=[...new Set(l)].filter(x=>x>=0);
+    let wk=0;
+    for (const lbl of uniq) {
+      const pts=d.filter((_,i)=>l[i]===lbl);
+      if(!pts.length) continue;
+      const cc=centroid(pts);
+      wk+=pts.reduce((s,p)=>s+dist2(p,cc),0)/(2*pts.length);
+    }
+    return Math.log(Math.max(wk,1e-12));
+  }
+  const actual=logWk(data,labels);
+  const mnX=Math.min(...data.map(p=>p[0])), mxX=Math.max(...data.map(p=>p[0]));
+  const mnY=Math.min(...data.map(p=>p[1])), mxY=Math.max(...data.map(p=>p[1]));
+  const rng=seededRng(12345);
+  let refSum=0;
+  for (let r=0;r<nRef;r++) {
+    const ref=data.map(()=>[mnX+rng()*(mxX-mnX), mnY+rng()*(mxY-mnY)]);
+    const {labels:rl}=kMeans(ref,k,r+1);
+    refSum+=logWk(ref,rl);
+  }
+  return refSum/nRef - actual;
+}
+
+function computeKSweep(data) {
+  const res=[];
+  for (let k=1;k<=10;k++) {
+    const {labels,inertia}=kMeans(data,k,42);
+    const gap=k>1 ? gapStatistic(data,labels,4) : 0;
+    res.push({k,inertia,gap});
+  }
+  return res;
+}
+
+function findElbow(sweep) {
+  if(sweep.length<3) return 1;
+  const inertias=sweep.map(d=>d.inertia);
+  const maxI=Math.max(...inertias), minI=Math.min(...inertias);
+  if(maxI===minI) return 1;
+  const norm=inertias.map(v=>(v-minI)/(maxI-minI));
+  let maxDist=-1, elbowK=2;
+  const n2=norm.length-1;
+  for (let i=1;i<n2;i++) {
+    // Perpendicular distance from point (i/(n2), norm[i]) to line (0,1)-(1,0)
+    const x=i/n2, y=norm[i];
+    const dist=Math.abs(y-1+x)/Math.SQRT2;
+    if(dist>maxDist){maxDist=dist;elbowK=sweep[i].k;}
+  }
+  return elbowK;
+}
+
+/* =============================================
+   VISUALIZATION
+============================================= */
+/* Return available plot height for a 2-row grid */
+function plotH() {
+  // Total height minus: tab-nav(44) + metrics-bar(72) + tab-panel-padding(20) + 1 gap(8) + label/chrome(4)
+  return Math.max(160, Math.floor((window.innerHeight - 44 - 72 - 20 - 8 - 4) / 2));
+}
+function plotHFull() {
+  return Math.max(300, window.innerHeight - 44 - 72 - 28);
+}
+
+/* ── Canvas scatter helpers ── */
+const SP = { t: 24, r: 8, b: 28, l: 34 };
+
+function getOrCreateCanvas(container) {
+  let canvas = container.querySelector('canvas.scatter-cv');
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.className = 'scatter-cv';
+    canvas.style.cssText = 'position:absolute;top:0;left:0;display:block;';
+    container.appendChild(canvas);
+  }
+  const dpr = window.devicePixelRatio || 1;
+  const w   = container.offsetWidth  || 295;
+  const h   = container.offsetHeight || 240;
+  canvas.width  = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  canvas.style.width  = w + 'px';
+  canvas.style.height = h + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+
+function drawScatter(container, data, labels, centers, centSymbol) {
+  const { ctx, w, h } = getOrCreateCanvas(container);
+  const pw = w - SP.l - SP.r;
+  const ph = h - SP.t - SP.b;
+  const tx = d => SP.l + (d + 2.5) / 5 * pw;
+  const ty = d => SP.t + (1 - (d + 2.5) / 5) * ph;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Plot background
+  ctx.fillStyle = 'rgb(8,13,26)';
+  ctx.fillRect(SP.l, SP.t, pw, ph);
+
+  // Grid lines
+  ctx.strokeStyle = 'rgba(34,211,238,0.09)';
+  ctx.lineWidth = 1;
+  for (let v = -2; v <= 2; v++) {
+    ctx.beginPath(); ctx.moveTo(tx(v), SP.t);     ctx.lineTo(tx(v), SP.t + ph); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(SP.l,  ty(v));    ctx.lineTo(SP.l + pw, ty(v)); ctx.stroke();
+  }
+
+  // Border
+  ctx.strokeStyle = 'rgba(34,211,238,0.20)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(SP.l + 0.5, SP.t + 0.5, pw - 1, ph - 1);
+
+  // Axis labels
+  ctx.font = '9px monospace';
+  ctx.fillStyle = '#4a5a80';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  [-2,-1,0,1,2].forEach(v => ctx.fillText(v, tx(v), SP.t + ph + 4));
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  [-2,-1,0,1,2].forEach(v => ctx.fillText(v, SP.l - 4, ty(v)));
+
+  if (!data || !data.length) return;
+
+  // Clip to plot area
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(SP.l, SP.t, pw, ph);
+  ctx.clip();
+
+  // Data dots
+  for (let i = 0; i < data.length; i++) {
+    const lbl = (labels && labels[i] !== undefined) ? labels[i] : -99;
+    let col, alpha, r;
+    if      (lbl === -99) { col = '#64aae6'; alpha = 0.75; r = 3.0; }
+    else if (lbl < 0)     { col = '#4b5563'; alpha = 0.45; r = 2.5; }
+    else                  { col = CLUSTER_COLORS[lbl % CLUSTER_COLORS.length]; alpha = 0.90; r = 3.5; }
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle   = col;
+    ctx.beginPath();
+    ctx.arc(tx(data[i][0]), ty(data[i][1]), r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Cluster centers
+  if (centers && centers.length) {
+    centers.forEach((c, i) => {
+      const col = CLUSTER_COLORS[i % CLUSTER_COLORS.length];
+      const cx = tx(c[0]), cy = ty(c[1]);
+      ctx.strokeStyle = col; ctx.lineWidth = 2.5;
+      if (centSymbol === 'x') {
+        const s = 7;
+        ctx.beginPath();
+        ctx.moveTo(cx - s, cy - s); ctx.lineTo(cx + s, cy + s);
+        ctx.moveTo(cx + s, cy - s); ctx.lineTo(cx - s, cy + s);
+        ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.arc(cx, cy, 8, 0, Math.PI * 2); ctx.stroke();
+      }
+    });
+  }
+
+  ctx.restore();
+}
+
+function renderScatter(id, data, labels, centers, centSymbol='x') {
+  const el = document.getElementById(id);
+  if (el) drawScatter(el, data, labels, centers, centSymbol);
+}
+
+function renderEmpty(id) {
+  const el = document.getElementById(id);
+  if (el) drawScatter(el, state.data, null, null, null);
+}
+
+
+function renderElbow(sweep) {
+  if(!sweep) {
+    Plotly.react('plot-elbow',[],{...DARK_LAYOUT, height:plotH()},PCFG); return;
+  }
+  const elbowK=findElbow(sweep);
+  const ks=sweep.map(d=>d.k);
+  const inertias=sweep.map(d=>d.inertia);
+  const traces=[
+    {
+      type:'scatter', mode:'lines+markers',
+      x:ks, y:inertias,
+      line:{color:'#22d3ee',width:2},
+      marker:{
+        color:ks.map(k=>k===elbowK?'#f59e0b':'#22d3ee'),
+        size:ks.map(k=>k===elbowK?9:5),
+        line:{width:1,color:'rgba(255,255,255,0.2)'}
+      },
+      name:'Inertia',
+      hovertemplate:'k=%{x}<br>Inertia=%{y:.1f}<extra></extra>'
+    }
+  ];
+  const layout={
+    ...DARK_LAYOUT,
+    height: plotH(),
+    title:{text:'',font:{size:0}},
+    xaxis:{...DARK_LAYOUT.xaxis,title:{text:'k',font:{size:9}},tickvals:ks,dtick:1},
+    yaxis:{...DARK_LAYOUT.yaxis,title:{text:'Inertia',font:{size:9}}},
+    shapes:[{
+      type:'line', x0:elbowK,x1:elbowK, y0:0, y1:1, yref:'paper',
+      line:{color:'rgba(245,158,11,0.4)',width:1,dash:'dot'}
+    }],
+    annotations:[{
+      x:elbowK, y:0.95, yref:'paper',
+      text:`k=${elbowK}`, showarrow:false,
+      font:{size:9,color:'#f59e0b',family:'"JetBrains Mono",monospace'}
+    }]
+  };
+  Plotly.react('plot-elbow', traces, layout, PCFG);
+}
+
+function renderMetricsTable() {
+  const R=state.results;
+  const algos=['K-Means','DBSCAN','Hierarchical','Mean Shift','HDBSCAN'];
+  const keys=['kmeans','dbscan','hier','ms','hdbscan'];
+
+  function vals(metric) {
+    return keys.map(k => R[k]?.[metric] ?? null);
+  }
+  const sils=vals('silhouette');
+  const chs=vals('ch');
+  const dbs=vals('db');
+  const gaps=vals('gap');
+  // DBCV only for density-based algorithms
+  const dbcvs=keys.map(k=>(['dbscan','hdbscan'].includes(k)?R[k]?.dbcvScore??null:null));
+
+  function colCode(arr, higher) {
+    const valid=arr.filter(v=>v!==null&&isFinite(v));
+    if(!valid.length) return arr.map(()=>'rgba(13,21,37,1)');
+    const mn=Math.min(...valid), mx=Math.max(...valid);
+    return arr.map(v=>{
+      if(v===null||!isFinite(v)) return 'rgba(13,21,37,1)';
+      const pct=mx===mn?0.5:(v-mn)/(mx-mn);
+      const q=higher?pct:1-pct;
+      if(q>0.6) return 'rgba(52,211,153,0.18)';
+      if(q>0.35) return 'rgba(245,158,11,0.12)';
+      return 'rgba(251,113,133,0.14)';
+    });
+  }
+
+  const trace={
+    type:'table',
+    header:{
+      values:['<b>Algorithm</b>','<b>Silhouette ↑</b>','<b>CH Index ↑</b>','<b>Davies-B ↓</b>','<b>Gap Stat ↑</b>','<b>DBCV ↑</b>'],
+      fill:{color:['#0d1525','#0d1525','#0d1525','#0d1525','#0d1525','#0d1525']},
+      font:{color:['#94a3b8','#22d3ee','#22d3ee','#22d3ee','#22d3ee','#f97316'],size:10,family:'"JetBrains Mono",monospace'},
+      line:{color:'rgba(34,211,238,0.12)'},
+      height:28
+    },
+    cells:{
+      values:[
+        algos,
+        sils.map(v=>fmt(v)),
+        chs.map(v=>v!==null?(v>1000?v.toFixed(0):v.toFixed(1)):'—'),
+        dbs.map(v=>fmt(v)),
+        gaps.map(v=>fmt(v)),
+        dbcvs.map(v=>fmt(v))
+      ],
+      fill:{color:[
+        keys.map(()=>'rgba(10,16,28,0.8)'),
+        colCode(sils,true),
+        colCode(chs,true),
+        colCode(dbs,false),
+        colCode(gaps,true),
+        colCode(dbcvs,true)
+      ]},
+      font:{color:'#dde4f0',size:10,family:'"JetBrains Mono",monospace'},
+      line:{color:'rgba(34,211,238,0.08)'},
+      height:26
+    }
+  };
+  Plotly.react('plot-metrics',[trace],{
+    ...DARK_LAYOUT, height:plotH(), margin:{t:10,r:5,b:5,l:5}
+  }, PCFG);
+}
+
+function renderSilhouettePlot(divId, data, labels, color) {
+  const baseLayout = {...DARK_LAYOUT, height:plotH(), margin:{t:24,r:8,b:34,l:32}};
+  if(!data.length || !labels.length) { Plotly.react(divId,[],baseLayout,PCFG); return; }
+  const ul=[...new Set(labels)].filter(l=>l>=0).sort((a,b)=>a-b);
+  if(ul.length<2) {
+    Plotly.react(divId,[{type:'scatter',x:[],y:[]}],{
+      ...baseLayout, title:{text:'Need ≥2 clusters',font:{color:'#4a5580',size:10}}
+    },PCFG);
+    return;
+  }
+  const pts=silhouettePerPoint(data,labels);
+  const traces=[];
+  let yOff=0;
+  const tickVals=[], tickText=[];
+  for (const lbl of ul) {
+    const idxs=labels.map((l,i)=>l===lbl?i:-1).filter(i=>i>=0);
+    const sc=idxs.map(i=>pts[i]).sort((a,b)=>a-b);
+    traces.push({
+      type:'bar', orientation:'h',
+      x:sc, y:sc.map((_,j)=>yOff+j),
+      marker:{color:CLUSTER_COLORS[lbl%CLUSTER_COLORS.length],opacity:0.8},
+      showlegend:false
+    });
+    tickVals.push(yOff+idxs.length/2);
+    tickText.push(`C${lbl}`);
+    yOff+=idxs.length+4;
+  }
+  const validPts=pts.filter((_,i)=>labels[i]>=0);
+  const meanSc=validPts.reduce((a,b)=>a+b,0)/validPts.length;
+  Plotly.react(divId, traces, {
+    ...baseLayout,
+    xaxis:{...DARK_LAYOUT.xaxis,title:{text:'Silhouette Coeff.',font:{size:8}},range:[-1,1]},
+    yaxis:{...DARK_LAYOUT.yaxis,tickvals:tickVals,ticktext:tickText,tickfont:{size:9}},
+    shapes:[{type:'line',x0:meanSc,x1:meanSc,y0:0,y1:yOff,line:{color:'#ef4444',width:1,dash:'dash'}}],
+    annotations:[{
+      x:meanSc,y:yOff,xanchor:meanSc>0?'right':'left',yanchor:'top',
+      text:`avg=${fmt(meanSc,3)}`,showarrow:false,
+      font:{size:8,color:'#ef4444',family:'"JetBrains Mono",monospace'}
+    }]
+  }, PCFG);
+}
+
+function renderGapPlot() {
+  const sw=state.kSweep;
+  if(!sw){ Plotly.react('plot-gap',[],{...DARK_LAYOUT,height:plotHFull()},PCFG); return; }
+  const ks=sw.map(d=>d.k).filter(k=>k>1);
+  const gaps=sw.filter(d=>d.k>1).map(d=>d.gap);
+  const traces=[{
+    type:'scatter', mode:'lines+markers',
+    x:ks, y:gaps,
+    line:{color:'#a78bfa',width:2},
+    marker:{color:'#a78bfa',size:6,line:{width:1,color:'rgba(255,255,255,0.2)'}},
+    name:'Gap Statistic',
+    hovertemplate:'k=%{x}<br>Gap=%{y:.4f}<extra></extra>'
+  },{
+    type:'scatter', mode:'lines',
+    x:[ks[0],ks[ks.length-1]], y:[0,0],
+    line:{color:'rgba(255,255,255,0.1)',width:1,dash:'dot'},
+    showlegend:false, hoverinfo:'skip'
+  }];
+  const layout={
+    ...DARK_LAYOUT,
+    height:plotHFull(),
+    title:{text:'Gap Statistic vs k (higher = more cluster structure)',font:{color:'#6878a0',size:10}},
+    xaxis:{...DARK_LAYOUT.xaxis,title:{text:'k',font:{size:9}},tickvals:ks},
+    yaxis:{...DARK_LAYOUT.yaxis,title:{text:'Gap Statistic',font:{size:9}}},
+    margin:{t:40,r:20,b:40,l:50}
+  };
+  Plotly.react('plot-gap', traces, layout, PCFG);
+}
+
+/* =============================================
+   METRIC CARDS (bottom bar)
+============================================= */
+function updateMetricCard(key, algoName, r, extra) {
+  if(!r) {
+    setEl(`st-${key}`, 'idle', '');
+    ['sil','ch','db'].forEach(m=>setVal(`mv-${key}-${m}`,'—'));
+    if(extra) setVal(`mv-${key}-${extra.id}`, '—');
+    return;
+  }
+  setEl(`st-${key}`, 'done', 'done');
+  setMetricVal(`mv-${key}-sil`, r.silhouette, state.prev[key]?.silhouette, true);
+  setMetricVal(`mv-${key}-ch`, r.ch, state.prev[key]?.ch, true);
+  setMetricVal(`mv-${key}-db`, r.db, state.prev[key]?.db, false);
+  if(extra) setVal(`mv-${key}-${extra.id}`, extra.val);
+}
+
+function setEl(id, text, cls) {
+  const el=document.getElementById(id);
+  if(el){el.textContent=text;el.className='mc-status'+(cls?' '+cls:'');}
+}
+
+function setVal(id, val) {
+  const el=document.getElementById(id);
+  if(el) el.innerHTML=val;
+}
+
+function setMetricVal(id, val, prev, higherBetter) {
+  const el=document.getElementById(id);
+  if(!el) return;
+  if(val===null||val===undefined||!isFinite(val)){el.innerHTML='—';return;}
+  let trend='';
+  if(prev!==null&&prev!==undefined&&isFinite(prev)) {
+    const diff=val-prev;
+    const better=(higherBetter&&diff>0.005)||(!higherBetter&&diff<-0.005);
+    const worse=(higherBetter&&diff<-0.005)||(!higherBetter&&diff>0.005);
+    if(better) trend='<span class="trend-up">↑</span>';
+    else if(worse) trend='<span class="trend-dn">↓</span>';
+    else trend='<span class="trend-eq">↔</span>';
+  }
+  const v=Math.abs(val)>999?val.toFixed(0):(Math.abs(val)>9.9?val.toFixed(1):val.toFixed(3));
+  el.innerHTML=v+' '+trend;
+}
+
+function updateAllMetricCards() {
+  const R=state.results;
+  updateMetricCard('kmeans','K-Means',R.kmeans,{id:'inertia',val:R.kmeans?R.kmeans.inertia.toFixed(1):'—'});
+  updateMetricCard('dbscan','DBSCAN',R.dbscan,{id:'noise',val:R.dbscan?String(R.dbscan.nNoise):'—'});
+  if(R.dbscan) setMetricVal('mv-dbscan-dbcv', R.dbscan.dbcvScore, state.prev.dbscan?.dbcvScore, true);
+  else setVal('mv-dbscan-dbcv','—');
+  updateMetricCard('hier','Hierarchical',R.hier,{id:'link',val:document.getElementById('sl-linkage')?.value||'—'});
+  updateMetricCard('ms','Mean Shift',R.ms,{id:'k',val:R.ms?String(R.ms.nClusters):'—'});
+  updateMetricCard('hdbscan','HDBSCAN',R.hdbscan,{id:'noise',val:R.hdbscan?String(R.hdbscan.noise):'—'});
+  if(R.hdbscan) setMetricVal('mv-hdbscan-dbcv', R.hdbscan.dbcvScore, state.prev.hdbscan?.dbcvScore, true);
+  else setVal('mv-hdbscan-dbcv','—');
+  renderMetricsTable();
+  updateSilhouettePlots();
+  logResultsToHistory();
+}
+
+function updateSilhouettePlots() {
+  const R=state.results, d=state.data;
+  if(R.kmeans) renderSilhouettePlot('plot-sil-kmeans',d,R.kmeans.labels,'#22d3ee');
+  if(R.dbscan)  renderSilhouettePlot('plot-sil-dbscan', d,R.dbscan.labels,'#f59e0b');
+  if(R.hier)    renderSilhouettePlot('plot-sil-hier',  d,R.hier.labels,'#a78bfa');
+  if(R.ms)      renderSilhouettePlot('plot-sil-ms',    d,R.ms.labels,'#34d399');
+  if(R.hdbscan) renderSilhouettePlot('plot-sil-hdbscan',d,R.hdbscan.labels,'#f97316');
+}
+
+function computeMetrics(data, labels) {
+  const silhouette=silhouetteAvg(data,labels);
+  const ch=calinskiHarabasz(data,labels);
+  const db=daviesBouldin(data,labels);
+  const gap=gapStatistic(data,labels,4);
+  return {silhouette,ch,db,gap};
+}
+
+/* =============================================
+   RUNNERS
+============================================= */
+function setLoading(key, on) {
+  const el=document.getElementById(`ld-${key}`);
+  if(el) el.classList.toggle('show',on);
+  const st=document.getElementById(`st-${key}`);
+  if(st&&on){st.textContent='running';st.className='mc-status running';}
+}
+
+function autoEstimateDBSCAN() {
+  if (!state.data.length) { showToast('Generate data first!'); return; }
+  const btn = document.getElementById('btn-auto-db');
+  const panel = document.getElementById('auto-db-result');
+  btn.disabled = true; btn.textContent = '⏳ Scanning…'; panel.style.display = 'none';
+
+  setTimeout(() => {
+    try {
+      const data = state.data;
+      const n = data.length;
+
+      // k-distance knee: find the epsilon at the "elbow" of the sorted k-dist plot
+      function kDistKnee(ms) {
+        const kd = [];
+        for (let i = 0; i < n; i++) {
+          const row = [];
+          for (let j = 0; j < n; j++) if (i !== j) row.push(euc(data[i], data[j]));
+          row.sort((a, b) => a - b);
+          kd.push(row[Math.min(ms - 1, row.length - 1)]);
+        }
+        kd.sort((a, b) => b - a); // descending
+        const hi = kd[0], lo = kd[kd.length - 1];
+        if (hi === lo) return hi;
+        let best = -1, knee = kd[Math.floor(n * 0.1)];
+        for (let i = 1; i < kd.length - 1; i++) {
+          const x = i / (kd.length - 1), y = (kd[i] - lo) / (hi - lo);
+          const d = Math.abs(y - 1 + x) / Math.SQRT2;
+          if (d > best) { best = d; knee = kd[i]; }
+        }
+        return +knee.toFixed(2);
+      }
+
+      function scoreDB(labels) {
+        const clusters = [...new Set(labels)].filter(l => l >= 0);
+        // Hard cap: >8 clusters rejected outright (prevents spiral fragmentation winning)
+        if (clusters.length < 2 || clusters.length > 8) return -Infinity;
+        const nf = labels.filter(l => l === -1).length / labels.length;
+        if (nf > 0.7) return -Infinity;
+        const d = dbcv(data, labels);
+        if (d === null) return -Infinity;
+        // Strong cluster penalty (weight 40%) so 2-cluster solutions with
+        // slightly negative DBCV beat fragmented solutions with positive DBCV
+        const clusterPenalty = Math.min(1, (clusters.length - 2) / 4);
+        // Reward lower noise fraction
+        const noisePenalty = nf * 0.15;
+        return d * 0.60 - clusterPenalty * 0.40 - noisePenalty;
+      }
+
+      const msCandidates = [2, 3, 5, 7, 10];
+      const allResults = [];
+      for (const ms of msCandidates) {
+        const knee = kDistKnee(ms);
+        const epsList = [...new Set([
+          Math.max(0.05, +(knee * 0.7).toFixed(2)),
+          Math.max(0.05, +(knee * 0.85).toFixed(2)),
+          knee,
+          +(knee * 1.20).toFixed(2),
+          +(knee * 1.40).toFixed(2),
+          +(knee * 1.60).toFixed(2),
+          +(knee * 1.90).toFixed(2),
+        ])];
+        for (const eps of epsList) {
+          const r = dbscan(data, eps, ms);
+          const sc = scoreDB(r.labels);
+          const clusters = [...new Set(r.labels)].filter(l => l >= 0).length;
+          const noise = r.labels.filter(l => l === -1).length;
+          const dbcvScore = clusters >= 2 ? dbcv(data, r.labels) : null;
+          allResults.push({ eps, ms, score: sc, clusters, noise, dbcvScore });
+        }
+      }
+
+      allResults.sort((a, b) => b.score - a.score);
+      const winner = allResults[0];
+      if (!isFinite(winner.score)) { showToast('No valid clusters found — try more data'); btn.disabled=false; btn.textContent='⚙ Auto Estimate'; return; }
+
+      // Best-per-ms for display
+      const bpm = {};
+      for (const r of allResults) if (!bpm[r.ms] || r.score > bpm[r.ms].score) bpm[r.ms] = r;
+      const rows = msCandidates.map(ms => bpm[ms]).filter(Boolean);
+      const maxSc = Math.max(...rows.filter(r => isFinite(r.score)).map(r => r.score));
+
+      // Apply winner
+      document.getElementById('sl-eps').value = winner.eps;
+      document.getElementById('lbl-eps').textContent = winner.eps.toFixed(2);
+      document.getElementById('sl-minsamp').value = winner.ms;
+      document.getElementById('lbl-ms').textContent = winner.ms;
+      state.cfg.db.eps = winner.eps; state.cfg.db.minSamp = winner.ms;
+      runDBSCAN();
+
+      const sf = v => v != null ? (v >= 0 ? '+' : '') + v.toFixed(3) : '—';
+      const rowHtml = rows.map(r => {
+        const best = r.ms === winner.ms;
+        const pct = isFinite(r.score) && maxSc > 0 ? (r.score / maxSc * 100).toFixed(0) : 0;
+        return `<div class="ak-row${best?' best':''}">
+          <span style="width:50px;text-align:right;color:${best?'var(--amber)':'inherit'}">ms=${r.ms}</span>
+          <div class="ak-bar-wrap"><div class="ak-bar" style="width:${pct}%"></div></div>
+          <span style="width:52px;text-align:right">${sf(r.dbcvScore)}</span>
+          <span style="width:14px;color:var(--amber)">${best?'★':''}</span>
+        </div>`;
+      }).join('');
+
+      panel.innerHTML = `
+        <div class="ak-title">Auto DBSCAN — k-dist knee + ms scan</div>
+        <div class="ak-winner">ε=${winner.eps.toFixed(2)}, ms=${winner.ms}
+          <span style="font-size:10px;color:var(--text-muted);font-weight:400"> · ${winner.clusters} clusters · ${winner.noise} noise</span>
+        </div>
+        <div class="ak-scores">${rowHtml}</div>
+        <div style="margin-top:5px;color:var(--text-dim);font-size:9px">★ best · ε via k-distance knee · optimised by DBCV</div>`;
+      panel.style.display = 'block';
+      showToast(`Auto DBSCAN → ε=${winner.eps.toFixed(2)}, ms=${winner.ms}`);
+    } catch(e) { console.error(e); showToast('Auto estimate failed'); }
+    btn.disabled = false; btn.textContent = '⚙ Auto Estimate';
+  }, 10);
+}
+
+function autoEstimateHDBSCAN() {
+  if (!state.data.length) { showToast('Generate data first!'); return; }
+  const btn = document.getElementById('btn-auto-hdb');
+  const panel = document.getElementById('auto-hdb-result');
+  btn.disabled = true; btn.textContent = '⏳ Scanning…'; panel.style.display = 'none';
+
+  setTimeout(() => {
+    try {
+      const data = state.data;
+      const n = data.length;
+      // Scale mcs with dataset size; include finer steps in the mid range
+      // so the optimizer doesn't skip values like mcs=47 for n=300
+      const raw = [
+        Math.max(3,  Math.round(n * 0.02)),
+        Math.max(5,  Math.round(n * 0.04)),
+        Math.max(8,  Math.round(n * 0.07)),
+        Math.max(15, Math.round(n * 0.12)),
+        Math.max(20, Math.round(n * 0.16)),  // fills gap between 12% and 20%
+        Math.max(25, Math.round(n * 0.22)),
+        Math.max(35, Math.round(n * 0.30)),
+      ];
+      // Deduplicate and sort
+      const mcsCandidates = [...new Set(raw)].sort((a, b) => a - b);
+      const msCandidates = [2, 3, 5, Math.max(5, Math.round(n * 0.03))];
+
+      function scoreHDB(labels) {
+        const clusters = [...new Set(labels)].filter(l => l >= 0);
+        // Hard reject > 8 clusters — keeps spirals/moons from being fragmented solutions winning
+        if (clusters.length < 2 || clusters.length > 8) return -Infinity;
+        const nf = labels.filter(l => l === -1).length / labels.length;
+        if (nf > 0.8) return -Infinity;
+        const d = dbcv(data, labels);
+        if (d === null) return -Infinity;
+        // Strong cluster penalty (weight 40%) so 2-cluster solutions with
+        // slightly negative DBCV beat fragmented solutions with positive DBCV
+        const clusterPenalty = Math.min(1, (clusters.length - 2) / 4);
+        // Noise penalty — reward lower noise fraction
+        const noisePenalty = nf * 0.15;
+        return d * 0.60 - clusterPenalty * 0.40 - noisePenalty;
+      }
+
+      const allResults = [];
+      for (const mcs of mcsCandidates) {
+        for (const ms of msCandidates) {
+          if (ms > mcs) continue; // ms ≤ mcs convention
+          const r = hdbscan(data, mcs, ms);
+          const sc = scoreHDB(r.labels);
+          const clusters = [...new Set(r.labels)].filter(l => l >= 0).length;
+          const noise = r.labels.filter(l => l === -1).length;
+          const dbcvScore = clusters >= 2 ? dbcv(data, r.labels) : null;
+          allResults.push({ mcs, ms, score: sc, clusters, noise, dbcvScore });
+        }
+      }
+
+      allResults.sort((a, b) => b.score - a.score);
+      const winner = allResults[0];
+      if (!isFinite(winner.score)) { showToast('No valid clusters found — try more data'); btn.disabled=false; btn.textContent='⚙ Auto Estimate'; return; }
+
+      // Best-per-mcs for display
+      const bpm = {};
+      for (const r of allResults) if (!bpm[r.mcs] || r.score > bpm[r.mcs].score) bpm[r.mcs] = r;
+      const rows = mcsCandidates.map(mcs => bpm[mcs]).filter(Boolean);
+      const maxSc = Math.max(...rows.filter(r => isFinite(r.score)).map(r => r.score));
+
+      // Apply winner
+      document.getElementById('sl-hdb-mcs').value = winner.mcs;
+      document.getElementById('lbl-hdb-mcs').textContent = winner.mcs;
+      document.getElementById('sl-hdb-ms').value = winner.ms;
+      document.getElementById('lbl-hdb-ms').textContent = winner.ms;
+      state.cfg.hdb.mcs = winner.mcs; state.cfg.hdb.ms = winner.ms;
+      runHDBSCAN();
+
+      const sf = v => v != null ? (v >= 0 ? '+' : '') + v.toFixed(3) : '—';
+      const rowHtml = rows.map(r => {
+        const best = r.mcs === winner.mcs;
+        const pct = isFinite(r.score) && maxSc > 0 ? (r.score / maxSc * 100).toFixed(0) : 0;
+        return `<div class="ak-row${best?' best':''}">
+          <span style="width:52px;text-align:right;color:${best?'#f97316':'inherit'}">mcs=${r.mcs}</span>
+          <div class="ak-bar-wrap"><div class="ak-bar" style="width:${pct}%"></div></div>
+          <span style="width:52px;text-align:right">${sf(r.dbcvScore)}</span>
+          <span style="width:14px;color:#f97316">${best?'★':''}</span>
+        </div>`;
+      }).join('');
+
+      panel.innerHTML = `
+        <div class="ak-title">Auto HDBSCAN — mcs × ms grid search</div>
+        <div class="ak-winner">mcs=${winner.mcs}, ms=${winner.ms}
+          <span style="font-size:10px;color:var(--text-muted);font-weight:400"> · ${winner.clusters} clusters · ${winner.noise} noise</span>
+        </div>
+        <div class="ak-scores">${rowHtml}</div>
+        <div style="margin-top:5px;color:var(--text-dim);font-size:9px">★ best · optimised by DBCV</div>`;
+      panel.style.display = 'block';
+      showToast(`Auto HDBSCAN → mcs=${winner.mcs}, ms=${winner.ms}`);
+    } catch(e) { console.error(e); showToast('Auto estimate failed'); }
+    btn.disabled = false; btn.textContent = '⚙ Auto Estimate';
+  }, 10);
+}
+
+function autoEstimateHK() {
+  if (!state.data.length) { showToast('Generate data first!'); return; }
+  syncCfgFromControls();
+  const btn = document.getElementById('btn-auto-hk');
+  const panel = document.getElementById('auto-hk-result');
+  btn.disabled = true;
+  btn.textContent = '⏳ Scanning k=2…9…';
+  panel.style.display = 'none';
+
+  setTimeout(() => {
+    try {
+      const KMIN = 2, KMAX = 9;
+      const linkage = state.cfg.hi.linkage;
+      const results = [];
+      const data = state.data.length > 400 ? state.data.slice(0, 400) : state.data;
+
+      for (let k = KMIN; k <= KMAX; k++) {
+        const r = hierarchical(data, k, linkage);
+        // Extend labels to full dataset by nearest centroid if needed
+        let labels = [...r.labels];
+        if (state.data.length > 400) {
+          const ul = [...new Set(r.labels)].filter(l => l >= 0);
+          const cents = ul.map(lbl => centroid(data.filter((_, i) => r.labels[i] === lbl)));
+          for (let i = 400; i < state.data.length; i++) {
+            let mn = Infinity, mc = 0;
+            cents.forEach((c, ci) => { const dv = dist2(state.data[i], c); if (dv < mn) { mn = dv; mc = ci; } });
+            labels.push(mc);
+          }
+        }
+        const sil = silhouetteAvg(state.data, labels);
+        const inertia = labels.reduce((sum, lbl, i) => {
+          const ul2 = [...new Set(labels)].filter(l => l >= 0);
+          const c = centroid(state.data.filter((_, j) => labels[j] === lbl));
+          return sum + dist2(state.data[i], c);
+        }, 0);
+        results.push({ k, sil, labels, inertia });
+      }
+
+      // Elbow on inertia
+      const elbowK = findElbow(results.map(r => ({ k: r.k, inertia: r.inertia })));
+
+      // Score: 70% silhouette rank + 30% elbow bonus
+      const maxSil = Math.max(...results.map(r => r.sil));
+      const minSil = Math.min(...results.map(r => r.sil));
+      const silRange = maxSil - minSil || 1;
+      results.forEach(r => {
+        const silNorm = (r.sil - minSil) / silRange;
+        const elbowBonus = r.k === elbowK ? 0.30 : 0;
+        r.score = silNorm * 0.70 + elbowBonus;
+      });
+
+      results.sort((a, b) => b.score - a.score);
+      const winner = results[0];
+      results.sort((a, b) => a.k - b.k);
+      const maxScore = Math.max(...results.map(r => r.score));
+
+      // Update slider and config to winner.k
+      document.getElementById('sl-hk').value = winner.k;
+      document.getElementById('lbl-hk').textContent = winner.k;
+      state.cfg.hi.k = winner.k;
+
+      // Run hierarchical with winner.k and update plots
+      runHierarchical();
+
+      // Render result panel
+      const silhouetteFmt = v => (v >= 0 ? '+' : '') + v.toFixed(3);
+      const rows = results.map(r => {
+        const isBest = r.k === winner.k;
+        const isElbow = r.k === elbowK;
+        const pct = (maxScore > 0 ? (r.score / maxScore) * 100 : 0).toFixed(0);
+        const tag = isBest ? ' ★' : (isElbow ? ' ⌒' : '');
+        return `<div class="ak-row${isBest ? ' best' : ''}">
+          <span style="width:22px;text-align:right;color:${isBest ? 'var(--violet)' : 'inherit'}">k=${r.k}</span>
+          <div class="ak-bar-wrap"><div class="ak-bar" style="width:${pct}%"></div></div>
+          <span style="width:52px;text-align:right">${silhouetteFmt(r.sil)}</span>
+          <span style="width:18px;color:var(--amber)">${tag}</span>
+        </div>`;
+      }).join('');
+
+      panel.innerHTML = `
+        <div class="ak-title">Auto k — silhouette scan (${linkage})</div>
+        <div class="ak-winner">Optimal k = ${winner.k}
+          <span style="font-size:10px;color:var(--text-muted);font-weight:400"> (sil ${silhouetteFmt(winner.sil)})</span>
+        </div>
+        <div class="ak-scores">${rows}</div>
+        <div style="margin-top:5px;color:var(--text-dim);font-size:9px">★ best overall &nbsp;⌒ elbow point</div>`;
+      panel.style.display = 'block';
+
+      showToast(`Auto k → optimal k=${winner.k} (silhouette ${silhouetteFmt(winner.sil)})`);
+    } catch (e) { console.error(e); showToast('Auto estimate failed'); }
+
+    btn.disabled = false;
+    btn.textContent = '⚙ Auto Estimate k';
+  }, 10);
+}
+
+function autoEstimateK() {
+  if (!state.data.length) { showToast('Generate data first!'); return; }
+  const btn = document.getElementById('btn-auto-k');
+  const panel = document.getElementById('auto-k-result');
+  btn.disabled = true;
+  btn.textContent = '⏳ Scanning k=2…9…';
+  panel.style.display = 'none';
+
+  setTimeout(() => {
+    try {
+      const KMIN = 2, KMAX = 9;
+      const results = [];
+
+      for (let k = KMIN; k <= KMAX; k++) {
+        // Run 3 seeds, pick best inertia for stability
+        let bestR = null;
+        for (let seed = 1; seed <= 3; seed++) {
+          const r = kMeans(state.data, k, seed * 17);
+          if (!bestR || r.inertia < bestR.inertia) bestR = r;
+        }
+        const sil = silhouetteAvg(state.data, bestR.labels);
+        results.push({ k, inertia: bestR.inertia, sil, labels: bestR.labels, centroids: bestR.centroids });
+      }
+
+      // Elbow on inertia array (k=2..9)
+      const elbowK = findElbow(results.map(r => ({ k: r.k, inertia: r.inertia })));
+
+      // Score: 70% silhouette rank + 30% elbow bonus
+      const maxSil = Math.max(...results.map(r => r.sil));
+      const minSil = Math.min(...results.map(r => r.sil));
+      const silRange = maxSil - minSil || 1;
+      results.forEach(r => {
+        const silNorm = (r.sil - minSil) / silRange;           // 0–1 higher=better
+        const elbowBonus = r.k === elbowK ? 0.30 : 0;
+        r.score = silNorm * 0.70 + elbowBonus;
+      });
+
+      results.sort((a, b) => b.score - a.score);
+      const winner = results[0];
+      results.sort((a, b) => a.k - b.k); // back to k order for display
+
+      const maxScore = Math.max(...results.map(r => r.score));
+
+      // Update slider and config to winner.k
+      document.getElementById('sl-k').value = winner.k;
+      document.getElementById('lbl-k').textContent = winner.k;
+      state.cfg.km.k = winner.k;
+
+      // Run K-Means with winner.k properly, update plots
+      const finalR = kMeans(state.data, winner.k, state.cfg.km.rs);
+      const m = computeMetrics(state.data, finalR.labels);
+      state.prev.kmeans = state.results.kmeans;
+      state.results.kmeans = { ...finalR, ...m };
+      renderScatter('plot-kmeans', state.data, finalR.labels, finalR.centroids, 'x');
+      const sw = computeKSweep(state.data);
+      state.kSweep = sw;
+      renderElbow(sw);
+      renderGapPlot();
+      updateAllMetricCards();
+
+      // Render result panel
+      const silhouetteFmt = v => (v >= 0 ? '+' : '') + v.toFixed(3);
+      const rows = results.map(r => {
+        const isBest = r.k === winner.k;
+        const isElbow = r.k === elbowK;
+        const pct = (maxScore > 0 ? (r.score / maxScore) * 100 : 0).toFixed(0);
+        const tag = isBest ? ' ★' : (isElbow ? ' ⌒' : '');
+        return `<div class="ak-row${isBest ? ' best' : ''}">
+          <span style="width:22px;text-align:right;color:${isBest ? 'var(--violet)' : 'inherit'}">k=${r.k}</span>
+          <div class="ak-bar-wrap"><div class="ak-bar" style="width:${pct}%"></div></div>
+          <span style="width:52px;text-align:right">${silhouetteFmt(r.sil)}</span>
+          <span style="width:18px;color:var(--amber)">${tag}</span>
+        </div>`;
+      }).join('');
+
+      panel.innerHTML = `
+        <div class="ak-title">Auto k — silhouette scan</div>
+        <div class="ak-winner">Optimal k = ${winner.k}
+          <span style="font-size:10px;color:var(--text-muted);font-weight:400"> (sil ${silhouetteFmt(winner.sil)})</span>
+        </div>
+        <div class="ak-scores">${rows}</div>
+        <div style="margin-top:5px;color:var(--text-dim);font-size:9px">★ best overall &nbsp;⌒ elbow point</div>`;
+      panel.style.display = 'block';
+
+      showToast(`Auto k → optimal k=${winner.k} (silhouette ${silhouetteFmt(winner.sil)})`);
+    } catch (e) { console.error(e); showToast('Auto estimate failed'); }
+
+    btn.disabled = false;
+    btn.textContent = '⚙ Auto Estimate k';
+  }, 10);
+}
+
+/* =============================================
+   HDBSCAN ALGORITHM
+============================================= */
+function hdbscan(data, minClusterSize, minSamples) {
+  const n = data.length;
+  if (n < 2) return { labels: Array.from({length:n},()=>-1), modes: [] };
+  minSamples = Math.max(1, Math.min(minSamples||minClusterSize, n-1));
+  minClusterSize = Math.max(2, Math.min(minClusterSize, n));
+
+  // Pairwise distances O(n²)
+  const D = Array.from({length:n}, ()=>new Float64Array(n));
+  for (let i=0;i<n;i++) for (let j=i+1;j<n;j++) D[i][j]=D[j][i]=euc(data[i],data[j]);
+
+  // Core distances
+  const core = new Float64Array(n);
+  for (let i=0;i<n;i++){
+    const row = Float64Array.from(D[i]).sort();
+    core[i] = row[minSamples];
+  }
+
+  // MST via Prim's on mutual reachability distance
+  const inT=new Uint8Array(n), key=new Float64Array(n).fill(Infinity), parOf=new Int32Array(n).fill(-1);
+  key[0]=0;
+  const mst=[];
+  for (let s=0;s<n;s++){
+    let u=-1;
+    for (let i=0;i<n;i++) if(!inT[i]&&(u<0||key[i]<key[u])) u=i;
+    inT[u]=1;
+    if(parOf[u]>=0) mst.push([parOf[u],u,Math.max(core[parOf[u]],core[u],D[parOf[u]][u])]);
+    for (let v=0;v<n;v++) if(!inT[v]){
+      const d=Math.max(core[u],core[v],D[u][v]);
+      if(d<key[v]){key[v]=d;parOf[v]=u;}
+    }
+  }
+  mst.sort((a,b)=>a[2]-b[2]);
+
+  // Build dendrogram with Union-Find
+  const fp=Array.from({length:2*n},(_,i)=>i), fs=new Int32Array(2*n);
+  for(let i=0;i<n;i++) fs[i]=1;
+  const find=x=>{while(fp[x]!==x){fp[x]=fp[fp[x]];x=fp[x];}return x;};
+  let nid=n;
+  const merges=[], mById=new Map();
+  for(const [u,v,w] of mst){
+    const a=find(u),b=find(v);
+    if(a===b) continue;
+    const id=nid++,sa=fs[a],sb=fs[b];
+    fp[a]=id;fp[b]=id;fp[id]=id;fs[id]=sa+sb;
+    const m={id,a,b,w,sa,sb};
+    merges.push(m); mById.set(id,m);
+  }
+  if(!merges.length) return {labels:new Array(n).fill(0),modes:[]};
+
+  // Condense tree
+  const ccPar=[-1],ccBL=[0],ccCh=[[]]; let ccN=1;
+  const mkCC=(par,bl)=>{const id=ccN++;ccPar.push(par);ccBL.push(bl);ccCh.push([]);if(par>=0)ccCh[par].push(id);return id;};
+  const nodeCC=new Map();
+  nodeCC.set(merges[merges.length-1].id,0);
+  const ptCC=new Int32Array(n).fill(-1),ptL=new Float64Array(n);
+  const collectPts=(dendId,cc,lam)=>{
+    if(dendId<n){ptCC[dendId]=cc;ptL[dendId]=lam;return;}
+    const m=mById.get(dendId);
+    if(m){collectPts(m.a,cc,lam);collectPts(m.b,cc,lam);}
+  };
+  for(let i=merges.length-1;i>=0;i--){
+    const m=merges[i];
+    const pcc=nodeCC.get(m.id);
+    if(pcc===undefined) continue;
+    const lam=1/(m.w>0?m.w:1e-10);
+    const both=m.sa>=minClusterSize&&m.sb>=minClusterSize;
+    for(const [ch,sz] of [[m.a,m.sa],[m.b,m.sb]]){
+      if(sz<minClusterSize)    collectPts(ch,pcc,lam);
+      else if(both)            nodeCC.set(ch,mkCC(pcc,lam));
+      else                     nodeCC.set(ch,pcc);
+    }
+  }
+  // Stability
+  const ccStab=new Float64Array(ccN);
+  for(let i=0;i<n;i++) if(ptCC[i]>=0) ccStab[ptCC[i]]+=ptL[i]-ccBL[ptCC[i]];
+
+  // Select clusters greedily (bottom-up by stability)
+  const sel=new Set();
+  const selRec=id=>{
+    if(!ccCh[id].length){sel.add(id);return ccStab[id];}
+    const cs=ccCh[id].reduce((s,c)=>s+selRec(c),0);
+    if(ccStab[id]>=cs){
+      const desel=id=>{sel.delete(id);ccCh[id].forEach(desel);};
+      ccCh[id].forEach(desel);sel.add(id);return ccStab[id];
+    }
+    return cs;
+  };
+  selRec(0);
+
+  // Map CC → label
+  const selArr=[...sel],ccLbl=new Map();
+  selArr.forEach((id,i)=>ccLbl.set(id,i));
+  const ccSA=new Array(ccN).fill(undefined);
+  const getSA=id=>{
+    if(ccSA[id]!==undefined) return ccSA[id];
+    if(sel.has(id)) return ccSA[id]=id;
+    if(ccPar[id]<0) return ccSA[id]=-1;
+    return ccSA[id]=getSA(ccPar[id]);
+  };
+  for(let i=0;i<ccN;i++) getSA(i);
+
+  const labels=new Array(n).fill(-1);
+  for(let i=0;i<n;i++) if(ptCC[i]>=0){
+    const sa=ccSA[ptCC[i]];
+    labels[i]=sa>=0?(ccLbl.get(sa)??-1):-1;
+  }
+
+  // Cluster modes
+  const nc=ccLbl.size;
+  const modes=Array.from({length:nc},()=>[0,0]),cnts=new Array(nc).fill(0);
+  for(let i=0;i<n;i++) if(labels[i]>=0){modes[labels[i]][0]+=data[i][0];modes[labels[i]][1]+=data[i][1];cnts[labels[i]]++;}
+  for(let i=0;i<nc;i++) if(cnts[i]>0){modes[i][0]/=cnts[i];modes[i][1]/=cnts[i];}
+  return {labels,modes};
+}
+
+function runKMeans(skipSweep=false) {
+  if(!state.data.length){showToast('Generate data first!');return;}
+  syncCfgFromControls();
+  const cfg=state.cfg.km;
+  setLoading('kmeans',true);
+  setTimeout(()=>{
+    try {
+      const r=kMeans(state.data, cfg.k, cfg.rs);
+      const m=computeMetrics(state.data, r.labels);
+      state.prev.kmeans=state.results.kmeans;
+      state.results.kmeans={...r,...m};
+      renderScatter('plot-kmeans',state.data,r.labels,r.centroids,'x');
+      if(!skipSweep) {
+        const sw=computeKSweep(state.data);
+        state.kSweep=sw;
+        renderElbow(sw);
+        renderGapPlot();
+      }
+    } catch(e){console.error(e);}
+    setLoading('kmeans',false);
+    updateAllMetricCards();
+  },10);
+}
+
+function runHDBSCAN() {
+  if(!state.data.length){showToast('Generate data first!');return;}
+  syncCfgFromControls();
+  const cfg=state.cfg.hdb;
+  setLoading('hdbscan',true);
+  setTimeout(()=>{
+    try {
+      const r=hdbscan(state.data, cfg.mcs, cfg.ms);
+      const m=computeMetrics(state.data, r.labels);
+      const dbcvScore=dbcv(state.data, r.labels);
+      state.prev.hdbscan=state.results.hdbscan;
+      const noise=r.labels.filter(l=>l===-1).length;
+      state.results.hdbscan={...r,...m,noise,dbcvScore};
+      const ul=[...new Set(r.labels)].filter(l=>l>=0);
+      const cents=ul.map(lbl=>centroid(state.data.filter((_,i)=>r.labels[i]===lbl)));
+      renderScatter('plot-hdbscan',state.data,r.labels,cents,'circle-open');
+    } catch(e){console.error(e);}
+    setLoading('hdbscan',false);
+    updateAllMetricCards();
+  },10);
+}
+
+function runDBSCAN() {
+  if(!state.data.length){showToast('Generate data first!');return;}
+  syncCfgFromControls();
+  const cfg=state.cfg.db;
+  setLoading('dbscan',true);
+  setTimeout(()=>{
+    try {
+      const r=dbscan(state.data,cfg.eps,cfg.minSamp);
+      const m=computeMetrics(state.data,r.labels);
+      const dbcvScore=dbcv(state.data, r.labels);
+      state.prev.dbscan=state.results.dbscan;
+      state.results.dbscan={...r,...m,dbcvScore};
+      // Centroids per cluster for hover distance
+      const ul=[...new Set(r.labels)].filter(l=>l>=0);
+      const cents=ul.map(lbl=>centroid(state.data.filter((_,i)=>r.labels[i]===lbl)));
+      renderScatter('plot-dbscan',state.data,r.labels,cents,'circle-open');
+    } catch(e){console.error(e);}
+    setLoading('dbscan',false);
+    updateAllMetricCards();
+  },10);
+}
+
+function runHierarchical() {
+  if(!state.data.length){showToast('Generate data first!');return;}
+  syncCfgFromControls();
+  const cfg=state.cfg.hi;
+  const n=state.data.length;
+  if(n>400){showToast(`Hierarchical: using first 400 of ${n} pts for speed`);}
+  setLoading('hier',true);
+  setTimeout(()=>{
+    try {
+      const d=n>400?state.data.slice(0,400):state.data;
+      const r=hierarchical(d,cfg.k,cfg.linkage);
+      // Assign remaining points by nearest centroid
+      let finalLabels=[...r.labels];
+      if(n>400) {
+        const ul=[...new Set(r.labels)].filter(l=>l>=0);
+        const cents=ul.map(lbl=>centroid(d.filter((_,i)=>r.labels[i]===lbl)));
+        for(let i=400;i<n;i++){
+          let mn=Infinity,mc=0;
+          cents.forEach((c,ci)=>{const dv=dist2(state.data[i],c);if(dv<mn){mn=dv;mc=ci;}});
+          finalLabels.push(mc);
+        }
+      }
+      const m=computeMetrics(state.data,finalLabels);
+      state.prev.hier=state.results.hier;
+      state.results.hier={labels:finalLabels,...m,nClusters:r.nClusters};
+      const ul=[...new Set(finalLabels)].filter(l=>l>=0);
+      const cents=ul.map(lbl=>centroid(state.data.filter((_,i)=>finalLabels[i]===lbl)));
+      renderScatter('plot-hier',state.data,finalLabels,cents,'circle');
+    } catch(e){console.error(e);}
+    setLoading('hier',false);
+    updateAllMetricCards();
+  },10);
+}
+
+function runMeanShift() {
+  if(!state.data.length){showToast('Generate data first!');return;}
+  syncCfgFromControls();
+  const cfg=state.cfg.ms;
+  setLoading('ms',true);
+  setTimeout(()=>{
+    try {
+      const r=meanShift(state.data,cfg.bw);
+      const m=computeMetrics(state.data,r.labels);
+      state.prev.ms=state.results.ms;
+      state.results.ms={...r,...m};
+      renderScatter('plot-ms',state.data,r.labels,r.modes,'circle-open');
+    } catch(e){console.error(e);}
+    setLoading('ms',false);
+    updateAllMetricCards();
+  },10);
+}
+
+function runAll() {
+  if(!state.data.length){showToast('Generate data first!');return;}
+  syncCfgFromControls();
+  setTimeout(()=>{
+    // K-Means — auto-estimate k
+    autoEstimateK();
+
+    // DBSCAN — auto-estimate parameters
+    autoEstimateDBSCAN();
+
+    // Hierarchical — auto-estimate k
+    autoEstimateHK();
+
+    // Mean Shift — auto-estimate bandwidth
+    autoEstimateBW();
+
+    // HDBSCAN — auto-estimate parameters
+    autoEstimateHDBSCAN();
+
+    updateAllMetricCards();
+  }, 10);
+}
+
+function resetAll() {
+  state.results={kmeans:null,dbscan:null,hier:null,ms:null,hdbscan:null};
+  state.prev={kmeans:null,dbscan:null,hier:null,ms:null,hdbscan:null};
+  state.kSweep=null;
+  ['plot-kmeans','plot-dbscan','plot-hier','plot-ms','plot-hdbscan'].forEach(id=>renderEmpty(id));
+  renderElbow(null);
+  renderMetricsTable();
+  renderGapPlot();
+  updateAllMetricCards();
+}
+
+/* =============================================
+   DATA GENERATION
+============================================= */
+function syncCfgFromControls() {
+  const c=state.cfg;
+  c.dataType=document.getElementById('data-type').value;
+  c.n=+document.getElementById('sl-n').value;
+  c.noise=+document.getElementById('sl-noise').value;
+  c.customK=+document.getElementById('sl-custom-k').value;
+  c.spread=+document.getElementById('sl-spread').value;
+  c.km.k=+document.getElementById('sl-k').value;
+  c.km.rs=+document.getElementById('sl-rs').value;
+  c.db.eps=+document.getElementById('sl-eps').value;
+  c.db.minSamp=+document.getElementById('sl-minsamp').value;
+  c.hi.linkage=document.getElementById('sl-linkage').value;
+  c.hi.k=+document.getElementById('sl-hk').value;
+  c.ms.bw=+document.getElementById('sl-bw').value;
+  c.hdb.mcs=+document.getElementById('sl-hdb-mcs').value;
+  c.hdb.ms=+document.getElementById('sl-hdb-ms').value;
+}
+
+function syncControlsFromCfg() {
+  const c=state.cfg;
+  setSlider('data-type',null,c.dataType,true);
+  setSlider('sl-n','lbl-n',c.n);
+  setSlider('sl-noise','lbl-noise',c.noise.toFixed(2));
+  setSlider('sl-custom-k','lbl-custom-k',c.customK);
+  setSlider('sl-spread','lbl-spread',c.spread.toFixed(2));
+  setSlider('sl-k','lbl-k',c.km.k);
+  setSlider('sl-rs','lbl-rs',c.km.rs);
+  setSlider('sl-eps','lbl-eps',c.db.eps.toFixed(2));
+  setSlider('sl-minsamp','lbl-ms',c.db.minSamp);
+  setSlider('sl-linkage',null,c.hi.linkage,true);
+  setSlider('sl-hk','lbl-hk',c.hi.k);
+  setSlider('sl-bw','lbl-bw',c.ms.bw.toFixed(2));
+}
+
+function setSlider(id,lblId,val,isSelect=false) {
+  const el=document.getElementById(id);
+  if(el) el.value=val;
+  if(lblId){const l=document.getElementById(lblId);if(l)l.textContent=val;}
+}
+
+function generateAndRender(forceSeed = null) {
+  syncCfgFromControls();
+  const made = makeData(state.cfg, forceSeed);
+  state.data = made.data;
+  state.currentSeed = made.seed;
+  // Unique run ID: timestamp + seed fragment
+  const now = new Date();
+  const pad = v => String(v).padStart(2,'0');
+  const ts = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  state.currentRunId = `RUN-${Date.now()}-${made.seed}`;
+  // Create history entry (metrics filled in later as algorithms run)
+  const entry = {
+    runId: state.currentRunId,
+    seed: made.seed,
+    timestamp: ts,
+    cfg: {
+      dataType: state.cfg.dataType,
+      n: state.cfg.n,
+      noise: state.cfg.noise,
+      customK: state.cfg.customK,
+      spread: state.cfg.spread
+    },
+    results: {}
+  };
+  state.runHistory.unshift(entry);
+  if (state.runHistory.length > 100) state.runHistory.pop(); // keep last 100
+  persistHistory();
+
+  state.results={kmeans:null,dbscan:null,hier:null,ms:null,hdbscan:null};
+  state.prev={kmeans:null,dbscan:null,hier:null,ms:null,hdbscan:null};
+  state.kSweep=null;
+  document.getElementById('data-count').textContent=`n=${state.data.length} · seed:${made.seed}`;
+  // Show raw data in all 5 scatter plots
+  ['plot-kmeans','plot-dbscan','plot-hier','plot-ms','plot-hdbscan'].forEach(id=>renderEmpty(id));
+  renderElbow(null);
+  renderMetricsTable();
+  renderGapPlot();
+  updateAllMetricCards();
+  updateInfoBox();
+  renderRunHistory();
+  saveToURL();
+}
+
+function persistHistory() {
+  try { localStorage.setItem('clusterlab_history', JSON.stringify(state.runHistory)); } catch(e) {}
+}
+
+function logResultsToHistory() {
+  if (!state.currentRunId) return;
+  const entry = state.runHistory.find(r => r.runId === state.currentRunId);
+  if (!entry) return;
+  const R = state.results;
+  const fmt = v => v != null ? +v.toFixed(4) : null;
+  if (R.kmeans) entry.results.kmeans = {
+    k: new Set(R.kmeans.labels.filter(l=>l>=0)).size,
+    silhouette: fmt(R.kmeans.silhouette), ch: fmt(R.kmeans.ch), db: fmt(R.kmeans.db)
+  };
+  if (R.dbscan) entry.results.dbscan = {
+    eps: fmt(state.cfg.db.eps), minSamp: state.cfg.db.minSamp,
+    clusters: new Set(R.dbscan.labels.filter(l=>l>=0)).size,
+    noise: R.dbscan.labels.filter(l=>l<0).length,
+    silhouette: fmt(R.dbscan.silhouette), dbcv: fmt(R.dbscan.dbcvScore)
+  };
+  if (R.hier) entry.results.hier = {
+    linkage: state.cfg.hi.linkage, k: R.hier.nClusters,
+    silhouette: fmt(R.hier.silhouette), ch: fmt(R.hier.ch)
+  };
+  if (R.ms) entry.results.ms = {
+    bw: fmt(state.cfg.ms.bw),
+    clusters: new Set(R.ms.labels.filter(l=>l>=0)).size,
+    silhouette: fmt(R.ms.silhouette)
+  };
+  if (R.hdbscan) entry.results.hdbscan = {
+    mcs: state.cfg.hdb.mcs, ms: state.cfg.hdb.ms,
+    clusters: new Set(R.hdbscan.labels.filter(l=>l>=0)).size,
+    noise: R.hdbscan.labels.filter(l=>l<0).length,
+    silhouette: fmt(R.hdbscan.silhouette), dbcv: fmt(R.hdbscan.dbcvScore)
+  };
+  persistHistory();
+  renderRunHistory();
+}
+
+function randomizeAll() {
+  const types=['blobs','moons','circles','lines','custom'];
+  const t=types[Math.floor(Math.random()*types.length)];
+  document.getElementById('data-type').value=t;
+  document.getElementById('sl-n').value=100+Math.floor(Math.random()*400/10)*10;
+  document.getElementById('lbl-n').textContent=document.getElementById('sl-n').value;
+  document.getElementById('sl-noise').value=(Math.random()*0.6).toFixed(2);
+  document.getElementById('lbl-noise').textContent=document.getElementById('sl-noise').value;
+  onDataTypeChange();
+  generateAndRender();
+}
+
+function onDataTypeChange() {
+  const t=document.getElementById('data-type').value;
+  const cc=document.getElementById('custom-controls');
+  if(cc) cc.style.display=t==='custom'?'flex':'none';
+  updateInfoBox();
+}
+
+function updateInfoBox() {
+  const t=state.cfg.dataType||document.getElementById('data-type').value;
+  const descriptions={
+    blobs:'<strong>Overlapping Blobs</strong> — Gaussian clusters. Works well with K-Means and Hierarchical. Good baseline for comparing algorithms.',
+    moons:'<strong>Two Moons</strong> — Crescent shapes. K-Means fails here. DBSCAN excels. Tests non-convex cluster detection.',
+    circles:'<strong>Concentric Rings</strong> — Nested circles. K-Means & Hierarchical struggle. DBSCAN with good ε detects rings.',
+    lines:'<strong>Two Lines</strong> — Elongated linear patterns. Tests anisotropic cluster handling. Single-linkage hierarchical works best.',
+    'tilted-lines':'<strong>Two Tilted Lines</strong> — Parallel lines at 45°. Same challenge as Two Lines but rotated — exposes algorithms that assume axis-aligned clusters.',
+    custom:'<strong>Custom Dataset</strong> — Tunable blobs with configurable cluster count and spread. Adjust parameters freely.'
+  };
+  const box=document.getElementById('info-box');
+  if(box) box.innerHTML=descriptions[t]||descriptions.blobs;
+}
+
+/* =============================================
+   CONTROLS
+============================================= */
+function updateLabel(id, val) {
+  const el=document.getElementById(id);
+  if(el) el.textContent=val;
+}
+
+function toggleSection(id) {
+  const el=document.getElementById(id);
+  if(el) el.classList.toggle('collapsed');
+}
+
+function autoEstimateBW() {
+  if(!state.data.length){showToast('Generate data first!');return;}
+  const data = state.data;
+  // Build a grid of candidates around the k-NN heuristic estimate
+  const base = estimateBW(data);
+  const candidates = [];
+  for (let f = 0.5; f <= 1.8; f += 0.05) {
+    const bw = Math.round(base * f * 100) / 100;
+    if (bw >= 0.05 && bw <= 2.0) candidates.push(bw);
+  }
+  // Deduplicate
+  const unique = [...new Set(candidates)];
+
+  let bestBW = base, bestScore = -Infinity;
+  for (const bw of unique) {
+    const r = meanShift(data, bw);
+    const clusters = [...new Set(r.labels)].filter(l => l >= 0).length;
+    if (clusters < 2) continue;
+    const sil = silhouetteAvg(data, r.labels);
+    // Penalise fragmentation (>4 clusters) slightly
+    const pen = Math.min(0.15, Math.max(0, (clusters - 4) * 0.03));
+    const score = sil - pen;
+    if (score > bestScore) { bestScore = score; bestBW = bw; }
+  }
+
+  const sl = document.getElementById('sl-bw');
+  if(sl){ sl.value = bestBW.toFixed(2); }
+  updateLabel('lbl-bw', bestBW.toFixed(2));
+  state.cfg.ms.bw = bestBW;
+  showToast(`Bandwidth estimated: ${bestBW.toFixed(2)}`);
+  runMeanShift();
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  btn.classList.add('active');
+  const panel=document.getElementById(`tab-${name}`);
+  if(panel) panel.classList.add('active');
+  // After tab is visible, re-render any charts on that tab
+  requestAnimationFrame(()=>{
+    if(name==='silhouette') updateSilhouettePlots();
+    else if(name==='gap') renderGapPlot();
+    else if(name==='overview') renderAllScatters();
+    else if(name==='metrics') { renderMetricsTable(); Plotly.Plots.resize('plot-metrics'); }
+    else if(name==='history') renderRunHistory();
+  });
+}
+
+/* =============================================
+   RUN HISTORY
+============================================= */
+function renderRunHistory() {
+  const tbody = document.getElementById('rh-tbody');
+  const empty = document.getElementById('rh-empty');
+  const count = document.getElementById('rh-count');
+  if (!tbody) return;
+  const hist = state.runHistory;
+  count.textContent = `${hist.length} run${hist.length!==1?'s':''}`;
+  if (!hist.length) { tbody.innerHTML=''; empty.style.display='block'; return; }
+  empty.style.display='none';
+
+  const na = `<span class="rh-na">—</span>`;
+  const fmtSil = v => v==null ? na : `<span class="${v>=0?'rh-sil-pos':'rh-sil-neg'}">${v>=0?'+':''}${v.toFixed(3)}</span>`;
+  const fmtN  = v => v==null ? na : v;
+
+  tbody.innerHTML = hist.map(r => {
+    const isCurrent = r.runId === state.currentRunId;
+    const km = r.results.kmeans, db = r.results.dbscan, hc = r.results.hier, ms = r.results.ms, hdb = r.results.hdbscan;
+    const cfgJson = encodeURIComponent(JSON.stringify(r.cfg));
+    return `<tr class="${isCurrent?'rh-current':''}">
+      <td>${r.timestamp}</td>
+      <td><span class="rh-seed" title="Seed: ${r.seed}">${r.seed}</span></td>
+      <td><span class="rh-type">${r.cfg.dataType}</span></td>
+      <td>${r.cfg.n}</td>
+      <td>${(+r.cfg.noise).toFixed(2)}</td>
+      <td>${km ? `k=${km.k} / ${fmtSil(km.silhouette)}` : na}</td>
+      <td>${db ? `k=${db.clusters} / ${fmtSil(db.silhouette)} / ${fmtSil(db.dbcv)}` : na}</td>
+      <td>${hc ? `k=${hc.k} / ${fmtSil(hc.silhouette)}` : na}</td>
+      <td>${ms ? `k=${ms.clusters} / ${fmtSil(ms.silhouette)}` : na}</td>
+      <td>${hdb ? `k=${hdb.clusters} / ${fmtSil(hdb.silhouette)} / ${fmtSil(hdb.dbcv)}` : na}</td>
+      <td><button class="rh-replay" onclick="replayRun(${r.seed},'${cfgJson}')">⟳ Replay</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function replayRun(seed, cfgJson) {
+  try {
+    const cfg = JSON.parse(decodeURIComponent(cfgJson));
+    // Restore dataset controls
+    const dt = document.getElementById('data-type');
+    if(dt) { dt.value = cfg.dataType; onDataTypeChange(); }
+    const setSlider = (id, lblId, val) => {
+      const el = document.getElementById(id);
+      if(el) { el.value = val; updateLabel(lblId, val); }
+    };
+    setSlider('sl-n','lbl-n', cfg.n);
+    setSlider('sl-noise','lbl-noise', (+cfg.noise).toFixed(2));
+    if(cfg.customK) setSlider('sl-custom-k','lbl-custom-k', cfg.customK);
+    if(cfg.spread)  setSlider('sl-spread','lbl-spread', (+cfg.spread).toFixed(2));
+    syncCfgFromControls();
+    // Regenerate with exact seed
+    generateAndRender(seed);
+    showToast(`Replaying seed ${seed}`);
+    // Switch to Overview tab
+    const overviewBtn = document.querySelector('.tab-btn');
+    if(overviewBtn) switchTab('overview', overviewBtn);
+  } catch(e) { showToast('Replay failed'); console.error(e); }
+}
+
+function exportRunLog() {
+  if (!state.runHistory.length) { showToast('No runs to export!'); return; }
+  const lines = ['CLUSTER LAB — RUN LOG', '='.repeat(60), ''];
+  for (const r of state.runHistory) {
+    lines.push(`Run:       ${r.runId}`);
+    lines.push(`Time:      ${r.timestamp}`);
+    lines.push(`Seed:      ${r.seed}`);
+    lines.push(`Dataset:   ${r.cfg.dataType}  n=${r.cfg.n}  noise=${(+r.cfg.noise).toFixed(2)}${r.cfg.dataType==='custom'?`  k=${r.cfg.customK}  spread=${r.cfg.spread}`:''}`);
+    const fmtR = v => v==null ? '—' : (v>=0?'+':'')+v.toFixed(4);
+    const res = r.results;
+    if (res.kmeans)  lines.push(`  K-Means:       k=${res.kmeans.k}  sil=${fmtR(res.kmeans.silhouette)}  CH=${fmtR(res.kmeans.ch)}  DB=${fmtR(res.kmeans.db)}`);
+    if (res.dbscan)  lines.push(`  DBSCAN:        ε=${res.dbscan.eps}  ms=${res.dbscan.minSamp}  clusters=${res.dbscan.clusters}  noise=${res.dbscan.noise}  sil=${fmtR(res.dbscan.silhouette)}  DBCV=${fmtR(res.dbscan.dbcv)}`);
+    if (res.hier)    lines.push(`  Hierarchical:  linkage=${res.hier.linkage}  k=${res.hier.k}  sil=${fmtR(res.hier.silhouette)}  CH=${fmtR(res.hier.ch)}`);
+    if (res.ms)      lines.push(`  Mean Shift:    bw=${res.ms.bw}  clusters=${res.ms.clusters}  sil=${fmtR(res.ms.silhouette)}`);
+    if (res.hdbscan) lines.push(`  HDBSCAN:       mcs=${res.hdbscan.mcs}  ms=${res.hdbscan.ms}  clusters=${res.hdbscan.clusters}  noise=${res.hdbscan.noise}  sil=${fmtR(res.hdbscan.silhouette)}  DBCV=${fmtR(res.hdbscan.dbcv)}`);
+    if (!Object.keys(res).length) lines.push(`  (no algorithms run)`);
+    lines.push('-'.repeat(60));
+  }
+  const blob = new Blob([lines.join('\n')], {type:'text/plain'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='clusterlab_run_log.txt'; a.click();
+  URL.revokeObjectURL(url);
+  showToast('Run log exported!');
+}
+
+function clearRunHistory() {
+  if (!confirm(`Clear all ${state.runHistory.length} runs from history?`)) return;
+  state.runHistory = [];
+  persistHistory();
+  renderRunHistory();
+  showToast('History cleared');
+}
+
+/* =============================================
+   URL STATE & EXPORT
+============================================= */
+function saveToURL() {
+  try {
+    const s={
+      dt:state.cfg.dataType, n:state.cfg.n, noise:state.cfg.noise,
+      ck:state.cfg.customK, sp:state.cfg.spread,
+      km:state.cfg.km, db:state.cfg.db, hi:state.cfg.hi, ms:state.cfg.ms
+    };
+    window.location.hash=btoa(JSON.stringify(s));
+  } catch(e){}
+}
+
+function loadFromURL() {
+  try {
+    if(!window.location.hash) return;
+    const s=JSON.parse(atob(window.location.hash.slice(1)));
+    state.cfg.dataType=s.dt||'blobs';
+    state.cfg.n=s.n||200; state.cfg.noise=s.noise??0.1;
+    state.cfg.customK=s.ck||3; state.cfg.spread=s.sp||0.4;
+    if(s.km) Object.assign(state.cfg.km,s.km);
+    if(s.db) Object.assign(state.cfg.db,s.db);
+    if(s.hi) Object.assign(state.cfg.hi,s.hi);
+    if(s.ms) Object.assign(state.cfg.ms,s.ms);
+    syncControlsFromCfg();
+    onDataTypeChange();
+  } catch(e){}
+}
+
+function shareURL() {
+  syncCfgFromControls(); saveToURL();
+  navigator.clipboard.writeText(window.location.href).then(()=>showToast('URL copied!')).catch(()=>showToast('Copy: '+window.location.href.slice(0,60)+'…'));
+}
+
+function exportCSV() {
+  if(!state.data.length){showToast('No data to export!');return;}
+  const R=state.results;
+  const rows=['x,y,kmeans,dbscan,hierarchical,meanshift'];
+  for(let i=0;i<state.data.length;i++){
+    rows.push([
+      state.data[i][0].toFixed(5),
+      state.data[i][1].toFixed(5),
+      R.kmeans?.labels?.[i]??'',
+      R.dbscan?.labels?.[i]??'',
+      R.hier?.labels?.[i]??'',
+      R.ms?.labels?.[i]??''
+    ].join(','));
+  }
+  const blob=new Blob([rows.join('\n')],{type:'text/csv'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download='cluster_data.csv'; a.click();
+  URL.revokeObjectURL(url);
+  showToast('CSV exported!');
+}
+
+function showToast(msg) {
+  const old=document.querySelector('.toast');
+  if(old) old.remove();
+  const t=document.createElement('div');
+  t.className='toast'; t.textContent=msg;
+  document.body.appendChild(t);
+  setTimeout(()=>t.remove(),2200);
+}
+
+/* =============================================
+   INIT
+============================================= */
+const ALL_PLOT_IDS = [
+  'plot-kmeans','plot-dbscan','plot-hier','plot-ms','plot-hdbscan',
+  'plot-elbow','plot-metrics',
+  'plot-sil-kmeans','plot-sil-dbscan','plot-sil-hier','plot-sil-ms','plot-sil-hdbscan',
+  'plot-gap'
+];
+
+window.addEventListener('resize', ()=>{
+  const h = plotH(), hf = plotHFull();
+  ALL_PLOT_IDS.forEach(id => {
+    const el = document.getElementById(id);
+    if (el && el._fullLayout) {
+      Plotly.relayout(el, { height: id === 'plot-gap' ? hf : h });
+    }
+  });
+  renderAllScatters();
+});
+
+function renderAllScatters() {
+  const R=state.results, d=state.data;
+  if(!d.length) return;
+  if(R.kmeans) renderScatter('plot-kmeans',d,R.kmeans.labels,R.kmeans.centroids,'x');
+  else renderEmpty('plot-kmeans');
+  if(R.dbscan) {
+    const ul=[...new Set(R.dbscan.labels)].filter(l=>l>=0);
+    const cents=ul.map(lbl=>centroid(d.filter((_,i)=>R.dbscan.labels[i]===lbl)));
+    renderScatter('plot-dbscan',d,R.dbscan.labels,cents,'circle-open');
+  } else renderEmpty('plot-dbscan');
+  if(R.hier) {
+    const ul=[...new Set(R.hier.labels)].filter(l=>l>=0);
+    const cents=ul.map(lbl=>centroid(d.filter((_,i)=>R.hier.labels[i]===lbl)));
+    renderScatter('plot-hier',d,R.hier.labels,cents,'circle');
+  } else renderEmpty('plot-hier');
+  if(R.ms) renderScatter('plot-ms',d,R.ms.labels,R.ms.modes,'circle-open');
+  else renderEmpty('plot-ms');
+  if(R.hdbscan) {
+    const ul=[...new Set(R.hdbscan.labels)].filter(l=>l>=0);
+    const cents=ul.map(lbl=>centroid(d.filter((_,i)=>R.hdbscan.labels[i]===lbl)));
+    renderScatter('plot-hdbscan',d,R.hdbscan.labels,cents,'circle-open');
+  } else renderEmpty('plot-hdbscan');
+}
+
+function init() {
+  loadFromURL();
+  onDataTypeChange();
+  updateInfoBox();
+  const made=makeData(state.cfg);
+  state.data=made.data; state.currentSeed=made.seed;
+  document.getElementById('data-count').textContent=`n=${state.data.length} · seed:${made.seed}`;
+  // Use rAF to ensure CSS layout is fully computed before first Plotly render
+  requestAnimationFrame(()=>{
+    requestAnimationFrame(()=>{
+      ['plot-kmeans','plot-dbscan','plot-hier','plot-ms','plot-hdbscan'].forEach(id=>renderEmpty(id));
+      renderElbow(null);
+      renderMetricsTable();
+      renderGapPlot();
+      updateAllMetricCards();
+      renderRunHistory();
+    });
+  });
+}
+
+window.addEventListener('load', init);
+</script>
+</body>
+</html>
